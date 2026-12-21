@@ -1,0 +1,473 @@
+import { Injectable, inject } from '@angular/core';
+import katex from 'katex';
+import {
+  MatchPair,
+  Question,
+  QuestionCategory,
+  QuestionType,
+  SubjectRef,
+} from '../models/exam.models';
+import { ApiService } from './api.service';
+
+const EXAM_CATEGORY_ORDER = [
+  'Single Correct',
+  'Multi Correct',
+  'Integer',
+  'Numerical',
+  'Comprehension',
+  'Match the Following',
+  'True / False',
+  'Dropdown (Single Select)',
+  'Dropdown (Multiple Select)',
+  'Short Answer',
+  'Subjective',
+] as const;
+
+@Injectable({ providedIn: 'root' })
+export class ExamParserService {
+  private readonly api = inject(ApiService);
+
+  stripLatexSpans(html: string): string {
+    if (!html) return '';
+    return html
+      .replace(/<span[^>]*class="[^"]*math-tex[^"]*"[^>]*>([\s\S]*?)<\/span>/gi, '$1')
+      .replace(/&nbsp;/g, ' ');
+  }
+
+  renderLatexHtml(html: string): string {
+    if (!html) return '';
+    let out = this.stripLatexSpans(html);
+
+    // Block display math: $$ ... $$ and \[ ... \]
+    out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) =>
+      this.tryKatex(tex, true)
+    );
+    out = out.replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) =>
+      this.tryKatex(tex, true)
+    );
+
+    // Inline math: \( ... \) and $ ... $
+    out = out.replace(/\\\(([\s\S]+?)\\\)/g, (_, tex) =>
+      this.tryKatex(tex, false)
+    );
+    out = out.replace(/\$([^$\n]+?)\$/g, (_, tex) =>
+      this.tryKatex(tex, false)
+    );
+
+    return out;
+  }
+
+  private tryKatex(tex: string, displayMode: boolean): string {
+    try {
+      const decoded = tex
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&');
+      return katex.renderToString(decoded, {
+        displayMode,
+        throwOnError: false,
+        strict: false,
+      });
+    } catch {
+      return tex;
+    }
+  }
+
+  withAttachedImages(qJson: any, html: string): string {
+    const imgs: string[] = Array.isArray(qJson?.questionImages)
+      ? qJson.questionImages
+      : [];
+    if (!imgs.length) return html;
+    const extra = imgs
+      .filter((src) => src && !html.includes(src))
+      .map((src) => `<div class="mt-2"><img src="${src}" alt="question image" /></div>`)
+      .join('');
+    return `${html}${extra}`;
+  }
+
+  async replaceImagesWithBase64(
+    html: string,
+    isExam: boolean,
+    failedUrls: string[]
+  ): Promise<string> {
+    if (!html) return '';
+    const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+    const matches = Array.from(html.matchAll(imgRegex));
+    let updated = html;
+
+    for (const match of matches) {
+      const url = match[1];
+      if (!url || url.startsWith('data:')) continue;
+      const b64 = await this.api.fetchImageAsBase64(url, isExam);
+      if (b64) {
+        updated = updated.split(url).join(b64);
+      } else {
+        failedUrls.push(url);
+      }
+    }
+    return updated;
+  }
+
+  async processQuestionsImages(
+    questions: any[],
+    isExam: boolean
+  ): Promise<{ questions: any[]; failedUrls: string[] }> {
+    const failedUrls: string[] = [];
+    const out: any[] = [];
+
+    for (const rawQ of questions) {
+      const q = structuredClone(rawQ);
+      if (typeof q.questionHtml === 'string') {
+        q.questionHtml = await this.replaceImagesWithBase64(
+          q.questionHtml,
+          isExam,
+          failedUrls
+        );
+      }
+      if (Array.isArray(q.questionImages)) {
+        const convertedImgs: string[] = [];
+        for (const imgUrl of q.questionImages) {
+          if (typeof imgUrl === 'string' && !imgUrl.startsWith('data:')) {
+            const b64 = await this.api.fetchImageAsBase64(imgUrl, isExam);
+            if (b64) convertedImgs.push(b64);
+            else {
+              failedUrls.push(imgUrl);
+              convertedImgs.push(imgUrl);
+            }
+          } else {
+            convertedImgs.push(imgUrl);
+          }
+        }
+        q.questionImages = convertedImgs;
+      }
+      if (Array.isArray(q.questionOptions)) {
+        for (const opt of q.questionOptions) {
+          if (typeof opt?.textHtml === 'string') {
+            opt.textHtml = await this.replaceImagesWithBase64(
+              opt.textHtml,
+              isExam,
+              failedUrls
+            );
+          }
+        }
+      }
+      if (q.passageData && typeof q.passageData.passageHtml === 'string') {
+        q.passageData.passageHtml = await this.replaceImagesWithBase64(
+          q.passageData.passageHtml,
+          isExam,
+          failedUrls
+        );
+      }
+      if (typeof q.passageHtml === 'string') {
+        q.passageHtml = await this.replaceImagesWithBase64(
+          q.passageHtml,
+          isExam,
+          failedUrls
+        );
+      }
+      out.push(q);
+    }
+
+    return { questions: out, failedUrls };
+  }
+
+  async processInstructionImages(
+    instructions: any,
+    isExam: boolean
+  ): Promise<{ instructions: any; failedUrls: string[] }> {
+    const failedUrls: string[] = [];
+    if (!instructions || typeof instructions !== 'object') {
+      return { instructions, failedUrls };
+    }
+    const copy = structuredClone(instructions);
+    if (typeof copy.contentHtml === 'string') {
+      copy.contentHtml = await this.replaceImagesWithBase64(
+        copy.contentHtml,
+        isExam,
+        failedUrls
+      );
+    }
+    return { instructions: copy, failedUrls };
+  }
+
+  parseQuestionType(apiType: string): QuestionType {
+    switch ((apiType || '').toLowerCase()) {
+      case 'mcq_single':
+        return 'mcqSingle';
+      case 'mcq_multi':
+      case 'mcq_multiple':
+        return 'mcqMultiple';
+      case 'match_the_following':
+      case 'maq':
+      case 'matrix':
+      case 'matrix_match':
+        return 'matchTheFollowing';
+      case 'integer':
+        return 'integer';
+      case 'numerical':
+      case 'numeric':
+        return 'numerical';
+      case 'short_answer':
+        return 'textType';
+      case 'subjective':
+        return 'subjective';
+      case 'true_false':
+      case 'boolean':
+        return 'trueFalse';
+      case 'single_dropdown':
+      case 'dropdown':
+        return 'singleDropdown';
+      case 'multi_dropdown':
+        return 'multiDropdown';
+      default:
+        return 'mcqSingle';
+    }
+  }
+
+  private examCategoryFor(type: QuestionType, hasPassage: boolean): string {
+    if (hasPassage) return 'Comprehension';
+    switch (type) {
+      case 'mcqSingle':
+        return 'Single Correct';
+      case 'mcqMultiple':
+        return 'Multi Correct';
+      case 'integer':
+        return 'Integer';
+      case 'numerical':
+        return 'Numerical';
+      case 'matchTheFollowing':
+        return 'Match the Following';
+      case 'trueFalse':
+        return 'True / False';
+      case 'singleDropdown':
+        return 'Dropdown (Single Select)';
+      case 'multiDropdown':
+        return 'Dropdown (Multiple Select)';
+      case 'textType':
+        return 'Short Answer';
+      case 'subjective':
+        return 'Subjective';
+    }
+  }
+
+  private parseOptions(optionsJson: any[]): string[] {
+    return (optionsJson || [])
+      .map((opt) => this.stripLatexSpans(opt?.textHtml || opt?.text || ''))
+      .filter((t) => t.length > 0);
+  }
+
+  private parseMatchPairs(qJson: any): MatchPair[] | null {
+    const leftCol = Array.isArray(qJson?.leftColumn) ? qJson.leftColumn : [];
+    const rightCol = Array.isArray(qJson?.rightColumn) ? qJson.rightColumn : [];
+    if (!leftCol.length) return null;
+
+    const rightLabels = rightCol.map((r: any, idx: number) =>
+      String(r?.label || r?.key || String.fromCharCode(80 + idx))
+    );
+    const rightTexts = rightCol.map((r: any) =>
+      this.stripLatexSpans(r?.textHtml || r?.text || '')
+    );
+
+    return leftCol.map((l: any, idx: number) => ({
+      left: String(l?.label || l?.key || String.fromCharCode(65 + idx)),
+      leftText: this.stripLatexSpans(l?.textHtml || l?.text || ''),
+      rightOptions: rightLabels,
+      rightTexts,
+    }));
+  }
+
+  parseExamResponse(examData: any): QuestionCategory[] {
+    const questionsJson: any[] = Array.isArray(examData?.questions)
+      ? examData.questions
+      : [];
+    const bySubject = new Map<string, Map<string, Question[]>>();
+    const subjectOrder = new Map<string, number>();
+    const subjectLookup = new Map<string, SubjectRef | null>();
+    let appearance = 0;
+
+    questionsJson.forEach((qJson, i) => {
+      let subject: SubjectRef | null = null;
+      const rawSubject = qJson?.subjectId;
+      if (rawSubject && typeof rawSubject === 'object') {
+        subject = {
+          id: String(rawSubject._id ?? 'unknown'),
+          name: String(rawSubject.subjectName ?? 'General'),
+        };
+      } else if (typeof rawSubject === 'string') {
+        subject = {
+          id: rawSubject,
+          name: String(qJson?.sectionName || 'General'),
+        };
+      } else if (qJson?.sectionName) {
+        subject = {
+          id: String(qJson.sectionId || 'general'),
+          name: String(qJson.sectionName),
+        };
+      }
+
+      const apiType = String(qJson?.questionType || 'mcq_single');
+      const parsedType = this.parseQuestionType(apiType);
+      const passageHtml = qJson?.passageData?.passageHtml
+        ? this.stripLatexSpans(qJson.passageData.passageHtml)
+        : qJson?.passageHtml
+        ? this.stripLatexSpans(qJson.passageHtml)
+        : null;
+
+      const question: Question = {
+        questionId: String(qJson?.questionId || ''),
+        number: i + 1,
+        subject,
+        sectionId: qJson?.sectionId ? String(qJson.sectionId) : null,
+        sectionSortOrder:
+          qJson?.sectionSortOrder != null ? Number(qJson.sectionSortOrder) : null,
+        positiveMarks: Number(qJson?.positiveMarks ?? 4),
+        negativeMarks: Number(qJson?.negativeMarks ?? 1),
+        text: String(qJson?.questionText || ''),
+        questionHtml: this.withAttachedImages(
+          qJson,
+          this.stripLatexSpans(qJson?.questionHtml || '')
+        ),
+        passageHtml,
+        type: parsedType,
+        isInteger: apiType.toLowerCase() === 'integer',
+        options: this.parseOptions(qJson?.questionOptions || []),
+        matchPairs:
+          parsedType === 'matchTheFollowing' ? this.parseMatchPairs(qJson) : null,
+        minRange: qJson?.numericMin != null ? Number(qJson.numericMin) : null,
+        maxRange: qJson?.numericMax != null ? Number(qJson.numericMax) : null,
+        status: 'notVisited',
+      };
+
+      const categoryName = this.examCategoryFor(
+        parsedType,
+        !!(passageHtml && passageHtml.trim().length > 0)
+      );
+      const subjectKey = subject?.name || 'General';
+      if (!subjectLookup.has(subjectKey)) {
+        subjectLookup.set(subjectKey, subject);
+      }
+
+      const order =
+        question.sectionSortOrder != null
+          ? question.sectionSortOrder
+          : (1 << 20) + appearance++;
+      const prevOrder = subjectOrder.get(subjectKey);
+      if (prevOrder == null || order < prevOrder) {
+        subjectOrder.set(subjectKey, order);
+      }
+
+      if (!bySubject.has(subjectKey)) {
+        bySubject.set(subjectKey, new Map());
+      }
+      const catMap = bySubject.get(subjectKey)!;
+      if (!catMap.has(categoryName)) {
+        catMap.set(categoryName, []);
+      }
+      catMap.get(categoryName)!.push(question);
+    });
+
+    const subjectKeys = Array.from(bySubject.keys()).sort(
+      (a, b) => (subjectOrder.get(a) ?? 0) - (subjectOrder.get(b) ?? 0)
+    );
+
+    const categories: QuestionCategory[] = [];
+    let categoryIndex = 0;
+
+    for (const subjectKey of subjectKeys) {
+      const catMap = bySubject.get(subjectKey)!;
+      for (const kind of EXAM_CATEGORY_ORDER) {
+        const qs = catMap.get(kind);
+        if (!qs || !qs.length) continue;
+        categories.push({
+          id: `category_${categoryIndex++}`,
+          name: kind,
+          subject: subjectLookup.get(subjectKey) ?? null,
+          questionCount: qs.length,
+          questions: qs,
+        });
+      }
+    }
+
+    return categories;
+  }
+
+  parseAssignmentResponse(jsonData: any): {
+    categories: QuestionCategory[];
+    correctAnswersMap: Record<string, any>;
+  } {
+    const testData = jsonData?.data || jsonData;
+    const questionsJson: any[] = Array.isArray(testData?.questions)
+      ? testData.questions
+      : [];
+    const correctAnswersMap: Record<string, any> = {};
+    const byCategory = new Map<string, Question[]>();
+
+    questionsJson.forEach((qJson, i) => {
+      const apiType = String(qJson?.questionType || 'mcq_single');
+      const parsedType = this.parseQuestionType(apiType);
+      const subjectJson = qJson?.subject;
+      const subject: SubjectRef | null = subjectJson
+        ? {
+            id: String(subjectJson.id || subjectJson._id || 'unknown'),
+            name: String(subjectJson.subjectName || 'General'),
+          }
+        : null;
+
+      const passageHtml = qJson?.passageData?.passageHtml
+        ? this.stripLatexSpans(qJson.passageData.passageHtml)
+        : qJson?.passageHtml
+        ? this.stripLatexSpans(qJson.passageHtml)
+        : null;
+
+      const question: Question = {
+        questionId: String(qJson?.questionId || ''),
+        number: i + 1,
+        subject,
+        positiveMarks: Number(qJson?.positiveMarks ?? 3),
+        negativeMarks: Number(qJson?.negativeMarks ?? 1),
+        text: String(qJson?.questionText || ''),
+        questionHtml: this.withAttachedImages(
+          qJson,
+          this.stripLatexSpans(qJson?.questionHtml || '')
+        ),
+        passageHtml,
+        type: parsedType,
+        isInteger: apiType.toLowerCase() === 'integer',
+        options: this.parseOptions(qJson?.questionOptions || []),
+        matchPairs:
+          parsedType === 'matchTheFollowing' ? this.parseMatchPairs(qJson) : null,
+        minRange: qJson?.numericMin != null ? Number(qJson.numericMin) : null,
+        maxRange: qJson?.numericMax != null ? Number(qJson.numericMax) : null,
+        correctAnswer: qJson?.correctAnswer,
+        status: 'notVisited',
+      };
+
+      if (qJson?.correctAnswer != null) {
+        correctAnswersMap[`question_${i + 1}`] = qJson.correctAnswer;
+      }
+
+      const categoryName = this.examCategoryFor(
+        parsedType,
+        !!(passageHtml && passageHtml.trim().length > 0)
+      );
+      if (!byCategory.has(categoryName)) {
+        byCategory.set(categoryName, []);
+      }
+      byCategory.get(categoryName)!.push(question);
+    });
+
+    const categories: QuestionCategory[] = [];
+    let idx = 0;
+    for (const [name, qs] of byCategory.entries()) {
+      categories.push({
+        id: `category_${idx++}`,
+        name,
+        subject: qs[0]?.subject ?? null,
+        questionCount: qs.length,
+        questions: qs,
+      });
+    }
+
+    return { categories, correctAnswersMap };
+  }
+}

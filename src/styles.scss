@@ -1,0 +1,80 @@
+:root {
+  --primary: #4f46e5;
+  --primary-dark: #3730a3;
+  --primary-light: #6f66e6;
+  --primary-soft: #f9e7ff;
+  --bg-page: #f0f4f8;
+  --bg-card: #ffffff;
+  --text-primary: #212121;
+  --text-secondary: #757575;
+  --border-color: #e0e0e0;
+
+  /* Question Palette Colors (matching suguna_exam_app) */
+  --not-visited: #e0e0e0;
+  --answered: #4caf50;
+  --marked: #ff9800;
+  --not-answered: #e53935;
+  --answered-marked: #6f66e6;
+
+  /* Score Circle Colors */
+  --score-red: #e53935;
+  --score-orange: #ff6f00;
+  --score-yellow: #ffd600;
+  --score-light-green: #8bc34a;
+  --score-dark-green: #388e3c;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+  background-color: #f0f4f8;
+  color: #212121;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Windows 8 / Chrome 109 safe flat-UI utilities */
+.exam-card {
+  background-color: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+}
+
+.exam-header-bar {
+  background-color: #3730a3;
+  color: #ffffff;
+}
+
+.btn-exam-primary {
+  background-color: #4f46e5;
+  border-color: #4f46e5;
+  color: #ffffff;
+}
+
+.btn-exam-primary:hover,
+.btn-exam-primary:focus {
+  background-color: #3730a3;
+  border-color: #3730a3;
+  color: #ffffff;
+}
+
+.latex-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+  margin: 6px 0;
+}
+
+.latex-content table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  max-width: 100%;
+}
+
+.latex-content td,
+.latex-content th {
+  border: 1px solid #cbd5e1;
+  padding: 6px 10px;
+}
