@@ -76,6 +76,14 @@ import {
         </div>
       </header>
 
+      <!-- Persistent Malpractice Alert Strip (visible to invigilators even after returning to fullscreen) -->
+      <div *ngIf="isExamMode && leaveAttempts > 0"
+           class="px-3 py-1 text-white fw-bold small d-flex align-items-center justify-content-center gap-2 malpractice-strip">
+        <i class="fa-solid fa-siren-on warn-icon-bounce" style="color: #fef08a;"></i>
+        <span>MALPRACTICE ALERT: SCREEN LEFT {{ leaveAttempts }} TIME(S)</span>
+        <i class="fa-solid fa-triangle-exclamation warn-icon-bounce" style="color: #fef08a;"></i>
+      </div>
+
       <!-- Subject & Category Filter Bar -->
       <div class="bg-white border-bottom px-3 py-2 d-flex flex-wrap align-items-center gap-2">
         <div class="d-flex align-items-center gap-1 flex-wrap" *ngIf="availableSubjects.length > 1">
@@ -297,31 +305,38 @@ import {
       ></app-calculator-modal>
 
       <!-- Submit Confirmation Modal -->
-      <div *ngIf="showSubmitModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.65);">
+      <div *ngIf="showSubmitModal" class="modal fade show d-block" tabindex="-1"
+           [ngClass]="lockViolationMessage ? 'malpractice-backdrop' : ''"
+           [style.background]="lockViolationMessage ? '' : 'rgba(0,0,0,0.65)'">
         <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 shadow rounded-4">
-            <div class="modal-header border-0">
-              <h5 class="modal-title fw-bold">Confirm Test Submission</h5>
-              <button type="button" class="btn-close" (click)="returnToExam()" [disabled]="isSubmitting"></button>
+          <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+            <div class="modal-header border-0"
+                 [style.background]="lockViolationMessage ? 'linear-gradient(90deg, #dc2626, #ea580c)' : ''"
+                 [class.text-white]="!!lockViolationMessage">
+              <h5 class="modal-title fw-bold">
+                <i *ngIf="lockViolationMessage" class="fa-solid fa-triangle-exclamation warn-icon-bounce me-2" style="color: #fef08a;"></i>
+                {{ lockViolationMessage ? 'MALPRACTICE WARNING — SCREEN LOCK' : 'Confirm Test Submission' }}
+              </h5>
+              <button type="button" class="btn-close" [class.btn-close-white]="!!lockViolationMessage" (click)="returnToExam()" [disabled]="isSubmitting"></button>
             </div>
             <div class="modal-body">
               <div *ngIf="lockViolationMessage"
                    class="rounded-3 mb-3 text-white shadow-sm overflow-hidden warn-box-pulse"
-                   style="background-color: #dc2626; border: 2px solid #facc15;">
+                   style="background: linear-gradient(135deg, #dc2626 0%, #e11d48 50%, #ea580c 100%); border: 3px solid #facc15;">
                 <div class="hazard-bar"></div>
                 <div class="p-3">
-                  <div class="fw-bold d-flex align-items-center gap-2 mb-1">
-                    <i class="fa-solid fa-triangle-exclamation fs-4 warn-icon-bounce" style="color: #fef08a;"></i>
-                    <span>WARNING: SCREEN LOCK VIOLATION</span>
-                    <i class="fa-solid fa-triangle-exclamation fs-5 warn-icon-bounce ms-auto" style="color: #fef08a;"></i>
+                  <div class="fw-bold fs-6 d-flex align-items-center gap-2 mb-1">
+                    <i class="fa-solid fa-triangle-exclamation fs-3 warn-icon-bounce" style="color: #fef08a;"></i>
+                    <span style="color: #fef08a;">MALPRACTICE ALERT: SCREEN VIOLATION</span>
+                    <i class="fa-solid fa-triangle-exclamation fs-4 warn-icon-bounce ms-auto" style="color: #fef08a;"></i>
                   </div>
                   <div class="small fw-semibold">
                     {{ lockViolationMessage }} Your exam will be submitted if you leave the exam screen! Please return to the exam immediately.
                   </div>
-                  <div *ngIf="leaveAttempts > 0" class="small mt-2 px-2 py-1 rounded d-inline-block fw-bold"
-                       style="background-color: #991b1b; color: #fef08a;">
+                  <div *ngIf="leaveAttempts > 0" class="small mt-2 px-3 py-1 rounded-pill d-inline-block fw-bold"
+                       style="background-color: #facc15; color: #7f1d1d;">
                     <i class="fa-solid fa-bell warn-ring me-1"></i>
-                    Warnings recorded: {{ leaveAttempts }}
+                    MALPRACTICE COUNT: {{ leaveAttempts }}
                   </div>
                 </div>
                 <div class="hazard-bar"></div>
@@ -365,24 +380,27 @@ import {
 
       <!-- Fullscreen Lock Prompt (shown if browser is not in fullscreen during an exam) -->
       <div *ngIf="isExamMode && needsFullscreenLock && !showSubmitModal && !isSubmitting"
-           class="modal fade show d-block" tabindex="-1" style="background: rgba(15, 23, 42, 0.92); z-index: 1080;">
+           class="modal fade show d-block malpractice-backdrop" tabindex="-1" style="z-index: 1080;">
         <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 shadow rounded-4 text-center overflow-hidden warn-box-pulse" style="border: 3px solid #ef4444 !important;">
+          <div class="modal-content border-0 shadow rounded-4 text-center overflow-hidden warn-box-pulse" style="border: 4px solid #facc15 !important;">
             <div class="hazard-bar"></div>
-            <div class="p-3 text-white fw-bold d-flex align-items-center justify-content-center gap-2" style="background-color: #dc2626;">
-              <i class="fa-solid fa-triangle-exclamation fs-4 warn-icon-bounce" style="color: #fef08a;"></i>
-              <span>WARNING: DO NOT LEAVE THE EXAM SCREEN</span>
-              <i class="fa-solid fa-triangle-exclamation fs-4 warn-icon-bounce" style="color: #fef08a;"></i>
+            <div class="p-3 text-white fw-bold d-flex align-items-center justify-content-center gap-2"
+                 style="background: linear-gradient(90deg, #dc2626, #ea580c, #e11d48);">
+              <i class="fa-solid fa-triangle-exclamation fs-3 warn-icon-bounce" style="color: #fef08a;"></i>
+              <span class="fs-5" style="color: #fef08a;">MALPRACTICE ALERT: SCREEN LOCK BROKEN</span>
+              <i class="fa-solid fa-triangle-exclamation fs-3 warn-icon-bounce" style="color: #fef08a;"></i>
             </div>
-            <div class="p-4">
+            <div class="p-4" style="background: linear-gradient(180deg, #fff1f2 0%, #ffffff 100%);">
               <div class="mb-3" style="color: #dc2626;">
                 <i class="fa-solid fa-lock fa-3x warn-icon-bounce"></i>
               </div>
-              <h5 class="fw-bold mb-2">Exam Screen Lock Required</h5>
+              <h5 class="fw-bold mb-2" style="color: #991b1b;">Exam Screen Lock Required</h5>
               <p class="small fw-semibold mb-4" style="color: #b91c1c;">
                 Your exam will be submitted if you continue leaving fullscreen or switching tabs. Re-enter fullscreen immediately to continue your exam.
               </p>
-              <button class="btn btn-lg w-100 fw-bold text-white" style="background-color: #dc2626; border-color: #dc2626;" (click)="enterFullscreen()">
+              <button class="btn btn-lg w-100 fw-bold text-white shadow"
+                      style="background: linear-gradient(90deg, #dc2626, #ea580c); border: 2px solid #facc15;"
+                      (click)="enterFullscreen()">
                 <i class="fa-solid fa-expand me-2"></i> Return to Exam (Fullscreen)
               </button>
             </div>
@@ -482,8 +500,20 @@ import {
       animation: warn-glow 1s ease-in-out infinite alternate;
     }
     @keyframes warn-glow {
-      0% { box-shadow: 0 0 8px rgba(220, 38, 38, 0.6); }
-      100% { box-shadow: 0 0 24px rgba(250, 204, 21, 0.9); }
+      0% { box-shadow: 0 0 10px rgba(220, 38, 38, 0.7); }
+      100% { box-shadow: 0 0 28px rgba(250, 204, 21, 0.95); }
+    }
+    .malpractice-backdrop {
+      animation: backdrop-flash 1.2s ease-in-out infinite alternate;
+    }
+    @keyframes backdrop-flash {
+      0% { background-color: rgba(185, 28, 28, 0.88); }
+      50% { background-color: rgba(234, 88, 12, 0.88); }
+      100% { background-color: rgba(220, 38, 38, 0.92); }
+    }
+    .malpractice-strip {
+      background: linear-gradient(90deg, #dc2626, #ea580c, #dc2626);
+      border-bottom: 2px solid #facc15;
     }
   `],
 })
