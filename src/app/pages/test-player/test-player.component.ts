@@ -305,16 +305,20 @@ import {
               <button type="button" class="btn-close" (click)="returnToExam()" [disabled]="isSubmitting"></button>
             </div>
             <div class="modal-body">
-              <div *ngIf="lockViolationMessage" class="alert alert-warning py-2 small mb-3">
-                <i class="fa-solid fa-shield-halved me-1"></i>
-                {{ lockViolationMessage }}
-                <span *ngIf="leaveAttempts > 0" class="d-block mt-1 fw-semibold">
-                  Screen-leave warnings: {{ leaveAttempts }} / 2 (3rd violation auto-submits)
-                </span>
-                <span *ngIf="lockCountdownSeconds > 0" class="d-block mt-1 fw-bold text-danger">
-                  <i class="fa-solid fa-hourglass-half me-1"></i>
-                  Auto-submitting in {{ lockCountdownSeconds }}s unless you return to fullscreen!
-                </span>
+              <div *ngIf="lockViolationMessage"
+                   class="p-3 rounded-3 mb-3 text-white shadow-sm"
+                   style="background-color: #dc2626; border: 2px solid #991b1b;">
+                <div class="fw-bold d-flex align-items-center gap-2 mb-1">
+                  <i class="fa-solid fa-triangle-exclamation fs-5" style="color: #fef08a;"></i>
+                  <span>WARNING: SCREEN LOCK VIOLATION</span>
+                </div>
+                <div class="small fw-semibold">
+                  {{ lockViolationMessage }} Your exam will be submitted if you leave the exam screen! Please return to the exam immediately.
+                </div>
+                <div *ngIf="leaveAttempts > 0" class="small mt-2 px-2 py-1 rounded d-inline-block fw-bold"
+                     style="background-color: #991b1b; color: #fef08a;">
+                  Warnings recorded: {{ leaveAttempts }}
+                </div>
               </div>
 
               <div class="row g-2 text-center mb-3">
@@ -357,17 +361,23 @@ import {
       <div *ngIf="isExamMode && needsFullscreenLock && !showSubmitModal && !isSubmitting"
            class="modal fade show d-block" tabindex="-1" style="background: rgba(15, 23, 42, 0.92); z-index: 1080;">
         <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 shadow rounded-4 text-center p-4">
-            <div class="mb-3 text-primary">
-              <i class="fa-solid fa-lock fa-3x"></i>
+          <div class="modal-content border-0 shadow rounded-4 text-center overflow-hidden">
+            <div class="p-3 text-white fw-bold" style="background-color: #dc2626;">
+              <i class="fa-solid fa-triangle-exclamation me-2" style="color: #fef08a;"></i>
+              WARNING: DO NOT LEAVE THE EXAM SCREEN
             </div>
-            <h5 class="fw-bold mb-2">Exam Screen Lock Required</h5>
-            <p class="text-muted small mb-4">
-              You must remain in fullscreen mode during the exam. Switching tabs, exiting fullscreen, or using browser Back will trigger a submission warning.
-            </p>
-            <button class="btn btn-exam-primary btn-lg w-100 fw-semibold" (click)="enterFullscreen()">
-              <i class="fa-solid fa-expand me-2"></i> Enter Fullscreen &amp; Continue
-            </button>
+            <div class="p-4">
+              <div class="mb-3" style="color: #dc2626;">
+                <i class="fa-solid fa-lock fa-3x"></i>
+              </div>
+              <h5 class="fw-bold mb-2">Exam Screen Lock Required</h5>
+              <p class="small fw-semibold mb-4" style="color: #b91c1c;">
+                Your exam will be submitted if you continue leaving fullscreen or switching tabs. Re-enter fullscreen immediately to continue your exam.
+              </p>
+              <button class="btn btn-lg w-100 fw-bold text-white" style="background-color: #dc2626; border-color: #dc2626;" (click)="enterFullscreen()">
+                <i class="fa-solid fa-expand me-2"></i> Return to Exam (Fullscreen)
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -678,15 +688,10 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       this.submitPromptPending = false;
       if (this.isCompleted || this.isSubmitting) return;
       this.leaveAttempts++;
-      if (this.leaveAttempts > 2) {
-        this.autoSubmitDueToLock();
-        return;
-      }
       this.lockViolationMessage = reason;
       this.submitConfirmText = '';
       this.submitError = '';
       this.showSubmitModal = true;
-      this.startLockCountdown();
     }, 300);
   }
 
