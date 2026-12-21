@@ -306,19 +306,25 @@ import {
             </div>
             <div class="modal-body">
               <div *ngIf="lockViolationMessage"
-                   class="p-3 rounded-3 mb-3 text-white shadow-sm"
-                   style="background-color: #dc2626; border: 2px solid #991b1b;">
-                <div class="fw-bold d-flex align-items-center gap-2 mb-1">
-                  <i class="fa-solid fa-triangle-exclamation fs-5" style="color: #fef08a;"></i>
-                  <span>WARNING: SCREEN LOCK VIOLATION</span>
+                   class="rounded-3 mb-3 text-white shadow-sm overflow-hidden warn-box-pulse"
+                   style="background-color: #dc2626; border: 2px solid #facc15;">
+                <div class="hazard-bar"></div>
+                <div class="p-3">
+                  <div class="fw-bold d-flex align-items-center gap-2 mb-1">
+                    <i class="fa-solid fa-triangle-exclamation fs-4 warn-icon-bounce" style="color: #fef08a;"></i>
+                    <span>WARNING: SCREEN LOCK VIOLATION</span>
+                    <i class="fa-solid fa-triangle-exclamation fs-5 warn-icon-bounce ms-auto" style="color: #fef08a;"></i>
+                  </div>
+                  <div class="small fw-semibold">
+                    {{ lockViolationMessage }} Your exam will be submitted if you leave the exam screen! Please return to the exam immediately.
+                  </div>
+                  <div *ngIf="leaveAttempts > 0" class="small mt-2 px-2 py-1 rounded d-inline-block fw-bold"
+                       style="background-color: #991b1b; color: #fef08a;">
+                    <i class="fa-solid fa-bell warn-ring me-1"></i>
+                    Warnings recorded: {{ leaveAttempts }}
+                  </div>
                 </div>
-                <div class="small fw-semibold">
-                  {{ lockViolationMessage }} Your exam will be submitted if you leave the exam screen! Please return to the exam immediately.
-                </div>
-                <div *ngIf="leaveAttempts > 0" class="small mt-2 px-2 py-1 rounded d-inline-block fw-bold"
-                     style="background-color: #991b1b; color: #fef08a;">
-                  Warnings recorded: {{ leaveAttempts }}
-                </div>
+                <div class="hazard-bar"></div>
               </div>
 
               <div class="row g-2 text-center mb-3">
@@ -361,14 +367,16 @@ import {
       <div *ngIf="isExamMode && needsFullscreenLock && !showSubmitModal && !isSubmitting"
            class="modal fade show d-block" tabindex="-1" style="background: rgba(15, 23, 42, 0.92); z-index: 1080;">
         <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 shadow rounded-4 text-center overflow-hidden">
-            <div class="p-3 text-white fw-bold" style="background-color: #dc2626;">
-              <i class="fa-solid fa-triangle-exclamation me-2" style="color: #fef08a;"></i>
-              WARNING: DO NOT LEAVE THE EXAM SCREEN
+          <div class="modal-content border-0 shadow rounded-4 text-center overflow-hidden warn-box-pulse" style="border: 3px solid #ef4444 !important;">
+            <div class="hazard-bar"></div>
+            <div class="p-3 text-white fw-bold d-flex align-items-center justify-content-center gap-2" style="background-color: #dc2626;">
+              <i class="fa-solid fa-triangle-exclamation fs-4 warn-icon-bounce" style="color: #fef08a;"></i>
+              <span>WARNING: DO NOT LEAVE THE EXAM SCREEN</span>
+              <i class="fa-solid fa-triangle-exclamation fs-4 warn-icon-bounce" style="color: #fef08a;"></i>
             </div>
             <div class="p-4">
               <div class="mb-3" style="color: #dc2626;">
-                <i class="fa-solid fa-lock fa-3x"></i>
+                <i class="fa-solid fa-lock fa-3x warn-icon-bounce"></i>
               </div>
               <h5 class="fw-bold mb-2">Exam Screen Lock Required</h5>
               <p class="small fw-semibold mb-4" style="color: #b91c1c;">
@@ -378,6 +386,7 @@ import {
                 <i class="fa-solid fa-expand me-2"></i> Return to Exam (Fullscreen)
               </button>
             </div>
+            <div class="hazard-bar"></div>
           </div>
         </div>
       </div>
@@ -437,6 +446,45 @@ import {
     .option-card.selected .option-badge { background: #4f46e5; color: #fff; }
     .blink-timer { animation: pulse 1s infinite; }
     @keyframes pulse { 50% { opacity: 0.7; } }
+    .hazard-bar {
+      height: 8px;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        #facc15,
+        #facc15 12px,
+        #991b1b 12px,
+        #991b1b 24px
+      );
+      background-size: 34px 34px;
+      animation: hazard-move 0.8s linear infinite;
+    }
+    @keyframes hazard-move {
+      0% { background-position: 0 0; }
+      100% { background-position: 34px 0; }
+    }
+    .warn-icon-bounce {
+      display: inline-block;
+      animation: warn-bounce 0.7s ease-in-out infinite alternate;
+    }
+    @keyframes warn-bounce {
+      0% { transform: translateY(0) scale(1); }
+      100% { transform: translateY(-4px) scale(1.15); }
+    }
+    .warn-ring {
+      display: inline-block;
+      animation: warn-ring 0.6s ease-in-out infinite alternate;
+    }
+    @keyframes warn-ring {
+      0% { transform: rotate(-12deg); }
+      100% { transform: rotate(12deg); }
+    }
+    .warn-box-pulse {
+      animation: warn-glow 1s ease-in-out infinite alternate;
+    }
+    @keyframes warn-glow {
+      0% { box-shadow: 0 0 8px rgba(220, 38, 38, 0.6); }
+      100% { box-shadow: 0 0 24px rgba(250, 204, 21, 0.9); }
+    }
   `],
 })
 export class TestPlayerComponent implements OnInit, OnDestroy {
