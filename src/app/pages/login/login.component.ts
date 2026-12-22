@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 
@@ -68,12 +68,19 @@ export class LoginComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   enrolmentNo = '';
   isLoading = false;
   errorMessage = '';
 
   ngOnInit(): void {
+    const reason = this.route.snapshot.queryParamMap.get('reason');
+    if (reason === 'session_expired') {
+      this.session.currentUser = null;
+      this.errorMessage = 'You were logged out because this account logged in on another browser.';
+      return;
+    }
     if (this.session.isLoggedIn) {
       this.router.navigate(['/exams']);
     }

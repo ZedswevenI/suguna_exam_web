@@ -1,20 +1,60 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
   private readonly baseUrl = environment.apiBaseUrl;
 
-  private post<T = any>(endpoint: string, body: any): Promise<T> {
-    return firstValueFrom(this.http.post<T>(`${this.baseUrl}${endpoint}`, body));
+  private getSessionMeta(): { sessionToken?: string; admissionNo?: string } {
+    try {
+      const raw = localStorage.getItem('user');
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return {
+        sessionToken: parsed?.data?.sessionToken,
+        admissionNo: parsed?.data?.admissionNo,
+      };
+    } catch {
+      return {};
+    }
+  }
+
+  private async post<T = any>(endpoint: string, body: any): Promise<T> {
+    const meta = this.getSessionMeta();
+    const payload =
+      endpoint.startsWith('/exam/') && meta.sessionToken
+        ? {
+            ...body,
+            clientType: 'web',
+            sessionToken: meta.sessionToken,
+            ...(body?.admissionNo ? {} : { admissionNo: meta.admissionNo }),
+          }
+        : body;
+
+    try {
+      return await firstValueFrom(this.http.post<T>(`${this.baseUrl}${endpoint}`, payload));
+    } catch (err: any) {
+      if (err?.status === 401 && err?.error?.code === 'SESSION_EXPIRED') {
+        localStorage.removeItem('user');
+        try {
+          if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+          }
+        } catch {}
+        this.router.navigate(['/login'], { queryParams: { reason: 'session_expired' } });
+      }
+      throw err;
+    }
   }
 
   // ── Auth ──────────────────────────────────────────────────────────────────
   login(regNo: string): Promise<any> {
-    return this.post('/student/login', { regNo });
+    return this.post('/student/login', { regNo, clientType: 'web' });
   }
 
   // ── Mock Exams ────────────────────────────────────────────────────────────

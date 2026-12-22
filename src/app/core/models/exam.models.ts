@@ -31,6 +31,7 @@ export interface StudentUserData {
   classNo?: number;
   ayHistory?: AyHistoryItem[];
   status?: string;
+  sessionToken?: string;
 }
 
 export interface StudentLoginResponse {
