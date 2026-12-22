@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
+import { ExamParserService } from '../../core/services/exam-parser.service';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
 
@@ -178,7 +179,7 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
 
                 <!-- Stem -->
                 <div class="stem-box latex-reset">
-                  <app-latex-html [html]="ans.questionHtml || ans.questionText || ''" [fontSize]="fontSize"></app-latex-html>
+                  <app-latex-html [html]="questionStemHtml(ans)" [fontSize]="fontSize"></app-latex-html>
                 </div>
 
                 <!-- Options -->
@@ -1100,6 +1101,7 @@ export class ExamQuestionReviewComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionService);
+  private readonly parser = inject(ExamParserService);
 
   examId = '';
   examCode = '';
@@ -1439,6 +1441,10 @@ export class ExamQuestionReviewComponent implements OnInit {
     return (t || '').replace(/_/g, ' ').toUpperCase();
   }
 
+  questionStemHtml(ans: any): string {
+    return this.parser.withAttachedImages(ans, ans?.questionHtml || ans?.questionText || '');
+  }
+
   extractPassage(ans: any): string {
     return ans?.passageHtml || ans?.passageData?.passageHtml || ans?.passage?.passageHtml || ans?.question?.passageHtml || '';
   }
@@ -1485,9 +1491,10 @@ export class ExamQuestionReviewComponent implements OnInit {
     const updatedAnswers = await Promise.all(
       answers.map(async (rawAns) => {
         const ans = { ...rawAns };
-        if (typeof ans.questionHtml === 'string') {
+        if (typeof ans.questionHtml === 'string' && ans.questionHtml) {
           ans.questionHtml = await this.resolveHtmlImages(ans.questionHtml);
-        } else if (typeof ans.questionText === 'string') {
+        }
+        if (typeof ans.questionText === 'string' && ans.questionText) {
           ans.questionText = await this.resolveHtmlImages(ans.questionText);
         }
 

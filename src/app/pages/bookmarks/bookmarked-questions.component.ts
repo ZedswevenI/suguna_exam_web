@@ -3,6 +3,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
+import { ExamParserService } from '../../core/services/exam-parser.service';
 import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
@@ -153,14 +154,16 @@ interface SubjectTab {
                     <app-latex-html
                       [html]="qd.passage.passageHtml"
                       [fontSize]="fontSize - 1"
+                      [isExam]="item.sourceType !== 'assignment'"
                     ></app-latex-html>
                   </div>
 
                   <!-- Question Stem -->
                   <div class="stem-box">
                     <app-latex-html
-                      [html]="qd.questionHtml || ''"
+                      [html]="questionStemHtml(qd)"
                       [fontSize]="fontSize"
+                      [isExam]="item.sourceType !== 'assignment'"
                     ></app-latex-html>
                   </div>
 
@@ -180,6 +183,7 @@ interface SubjectTab {
                         <app-latex-html
                           [html]="opt.textHtml || opt.text || ''"
                           [fontSize]="fontSize - 1"
+                          [isExam]="item.sourceType !== 'assignment'"
                         ></app-latex-html>
                       </div>
                       <span
@@ -207,6 +211,7 @@ interface SubjectTab {
                     <app-latex-html
                       [html]="qd.solutionHtml"
                       [fontSize]="fontSize - 1"
+                      [isExam]="item.sourceType !== 'assignment'"
                     ></app-latex-html>
                   </div>
                 </ng-container>
@@ -668,6 +673,7 @@ interface SubjectTab {
 export class BookmarkedQuestionsComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionService);
+  private readonly parser = inject(ExamParserService);
 
   bookmarks: any[] = [];
   isLoading = false;
@@ -827,6 +833,10 @@ export class BookmarkedQuestionsComponent implements OnInit {
       .map((o, i) => (o?.isCorrect === true ? this.optionLabel(i) : null))
       .filter(Boolean)
       .join('; ');
+  }
+
+  questionStemHtml(qd: any): string {
+    return this.parser.withAttachedImages(qd, qd?.questionHtml || qd?.questionText || '');
   }
 
   isCorrectOption(qd: any, opt: any, label: string): boolean {

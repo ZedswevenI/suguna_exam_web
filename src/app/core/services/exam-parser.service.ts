@@ -74,12 +74,17 @@ export class ExamParserService {
   }
 
   withAttachedImages(qJson: any, html: string): string {
-    const imgs: string[] = Array.isArray(qJson?.questionImages)
-      ? qJson.questionImages
+    const rawImgs: any[] = Array.isArray(qJson?.questionImages)
+      ? [...qJson.questionImages]
       : [];
-    if (!imgs.length) return html;
-    const extra = imgs
-      .filter((src) => src && !html.includes(src))
+    if (!rawImgs.length) return html;
+    rawImgs.sort((a, b) => Number(a?.order ?? 0) - Number(b?.order ?? 0));
+    const urls = rawImgs
+      .map((item) => (typeof item === 'string' ? item : item?.url || ''))
+      .map((u) => String(u).trim())
+      .filter((u) => u.length > 0);
+    const extra = urls
+      .filter((src) => !html.includes(src))
       .map((src) => `<div class="mt-2"><img src="${src}" alt="question image" /></div>`)
       .join('');
     return `${html}${extra}`;
@@ -96,13 +101,23 @@ export class ExamParserService {
     let updated = html;
 
     for (const match of matches) {
-      const url = match[1];
-      if (!url || url.startsWith('data:')) continue;
-      const b64 = await this.api.fetchImageAsBase64(url, isExam);
+      const rawUrl = match[1];
+      if (
+        !rawUrl ||
+        rawUrl.startsWith('data:') ||
+        rawUrl.startsWith('blob:') ||
+        rawUrl.startsWith('assets/') ||
+        rawUrl.startsWith('/assets/') ||
+        /[?&](X-Amz-Signature|Signature)=/i.test(rawUrl)
+      ) {
+        continue;
+      }
+      const cleanUrl = rawUrl.replace(/&amp;/g, '&');
+      const b64 = await this.api.fetchImageAsBase64(cleanUrl, isExam);
       if (b64) {
-        updated = updated.split(url).join(b64);
+        updated = updated.split(rawUrl).join(b64);
       } else {
-        failedUrls.push(url);
+        failedUrls.push(cleanUrl);
       }
     }
     return updated;
@@ -124,18 +139,32 @@ export class ExamParserService {
           failedUrls
         );
       }
+      if (typeof q.questionText === 'string') {
+        q.questionText = await this.replaceImagesWithBase64(
+          q.questionText,
+          isExam,
+          failedUrls
+        );
+      }
       if (Array.isArray(q.questionImages)) {
-        const convertedImgs: string[] = [];
-        for (const imgUrl of q.questionImages) {
-          if (typeof imgUrl === 'string' && !imgUrl.startsWith('data:')) {
-            const b64 = await this.api.fetchImageAsBase64(imgUrl, isExam);
-            if (b64) convertedImgs.push(b64);
-            else {
+        const convertedImgs: any[] = [];
+        for (const item of q.questionImages) {
+          const imgUrl = typeof item === 'string' ? item : item?.url;
+          if (
+            typeof imgUrl === 'string' &&
+            imgUrl &&
+            !imgUrl.startsWith('data:') &&
+            !imgUrl.startsWith('blob:')
+          ) {
+            const b64 = await this.api.fetchImageAsBase64(imgUrl.replace(/&amp;/g, '&'), isExam);
+            if (b64) {
+              convertedImgs.push(typeof item === 'string' ? b64 : { ...item, url: b64 });
+            } else {
               failedUrls.push(imgUrl);
-              convertedImgs.push(imgUrl);
+              convertedImgs.push(item);
             }
           } else {
-            convertedImgs.push(imgUrl);
+            convertedImgs.push(item);
           }
         }
         q.questionImages = convertedImgs;
@@ -149,6 +178,33 @@ export class ExamParserService {
               failedUrls
             );
           }
+          if (typeof opt?.text === 'string') {
+            opt.text = await this.replaceImagesWithBase64(
+              opt.text,
+              isExam,
+              failedUrls
+            );
+          }
+        }
+      }
+      for (const col of [q.leftColumn, q.rightColumn]) {
+        if (Array.isArray(col)) {
+          for (const entry of col) {
+            if (typeof entry?.textHtml === 'string') {
+              entry.textHtml = await this.replaceImagesWithBase64(
+                entry.textHtml,
+                isExam,
+                failedUrls
+              );
+            }
+            if (typeof entry?.text === 'string') {
+              entry.text = await this.replaceImagesWithBase64(
+                entry.text,
+                isExam,
+                failedUrls
+              );
+            }
+          }
         }
       }
       if (q.passageData && typeof q.passageData.passageHtml === 'string') {
@@ -161,6 +217,13 @@ export class ExamParserService {
       if (typeof q.passageHtml === 'string') {
         q.passageHtml = await this.replaceImagesWithBase64(
           q.passageHtml,
+          isExam,
+          failedUrls
+        );
+      }
+      if (typeof q.solutionHtml === 'string') {
+        q.solutionHtml = await this.replaceImagesWithBase64(
+          q.solutionHtml,
           isExam,
           failedUrls
         );

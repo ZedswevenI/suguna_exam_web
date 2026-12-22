@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
+import { ExamParserService } from '../../core/services/exam-parser.service';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
 
@@ -52,7 +53,43 @@ import { PageLoaderComponent } from '../../shared/components/page-loader/page-lo
               <span class="q-num mono-code">Q{{ qi + 1 }}</span>
             </div>
             <div class="q-body">
-              <app-latex-html [html]="q.questionHtml || q.questionText || ''" [fontSize]="15"></app-latex-html>
+              <div *ngIf="extractPassage(q)" class="passage-box">
+                <div class="box-kicker">
+                  <i class="fa-regular fa-newspaper"></i>
+                  <span>{{ q.passageData?.title || 'PASSAGE' }}</span>
+                </div>
+                <app-latex-html [html]="extractPassage(q)" [fontSize]="14"></app-latex-html>
+              </div>
+
+              <app-latex-html [html]="questionStemHtml(q)" [fontSize]="15"></app-latex-html>
+
+              <div *ngIf="q.leftColumn?.length && q.rightColumn?.length" class="table-responsive">
+                <table class="table table-bordered table-sm align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Column I</th>
+                      <th>Column II</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let row of matchRows(q)">
+                      <td>
+                        <div class="d-flex gap-2" *ngIf="row.left">
+                          <strong>{{ row.left.label || row.left.key || '' }}.</strong>
+                          <app-latex-html [html]="row.left.textHtml || row.left.text || ''" [fontSize]="13.5"></app-latex-html>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="d-flex gap-2" *ngIf="row.right">
+                          <strong>{{ row.right.label || row.right.key || '' }}.</strong>
+                          <app-latex-html [html]="row.right.textHtml || row.right.text || ''" [fontSize]="13.5"></app-latex-html>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
               <div class="opt-list" *ngIf="q.questionOptions?.length">
                 <div *ngFor="let opt of q.questionOptions; let oi = index" class="opt-row">
                   <span class="opt-key mono-code">{{ label(oi) }}</span>
@@ -89,6 +126,9 @@ import { PageLoaderComponent } from '../../shared/components/page-loader/page-lo
     .q-num { font-size: 12.5px; font-weight: 700; color: #0f172a; background: #e9edf3; padding: 2px 8px; border-radius: 5px; }
     .q-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
 
+    .passage-box { padding: 12px 14px; border-radius: 8px; background: #f8fafc; border-left: 3px solid #121734; }
+    .box-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; color: #475569; margin-bottom: 6px; }
+
     .opt-list { display: flex; flex-direction: column; gap: 8px; }
     .opt-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
     .opt-key { width: 24px; height: 24px; border-radius: 6px; background: #e2e8f0; color: #1e293b; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -100,6 +140,7 @@ export class AbsentExamQuestionsComponent implements OnInit {
   readonly router = inject(Router);
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionService);
+  private readonly parser = inject(ExamParserService);
 
   examId = '';
   examCode = '';
@@ -148,6 +189,24 @@ export class AbsentExamQuestionsComponent implements OnInit {
     } finally {
       this.isLoading = false;
     }
+  }
+
+  questionStemHtml(q: any): string {
+    return this.parser.withAttachedImages(q, q?.questionHtml || q?.questionText || '');
+  }
+
+  extractPassage(q: any): string {
+    return q?.passageData?.passageHtml || q?.passageHtml || '';
+  }
+
+  matchRows(q: any): Array<{ left: any; right: any }> {
+    const left = Array.isArray(q?.leftColumn) ? q.leftColumn : [];
+    const right = Array.isArray(q?.rightColumn) ? q.rightColumn : [];
+    const len = Math.max(left.length, right.length);
+    return Array.from({ length: len }, (_, i) => ({
+      left: left[i] || null,
+      right: right[i] || null,
+    }));
   }
 
   label(i: number): string {

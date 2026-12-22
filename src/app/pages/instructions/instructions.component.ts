@@ -128,6 +128,18 @@ export class InstructionsComponent implements OnInit {
       this.onDecline();
       return;
     }
+    if (data.completed) {
+      if (this.testKey.startsWith('exam_')) {
+        const examId = this.testKey.replace(/^exam_/, '');
+        this.router.navigate(['/exam-analysis', examId], {
+          replaceUrl: true,
+          state: { examId, examCode: data.examCode || '', examName: data.examName || 'Exam' },
+        });
+      } else {
+        this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
+      }
+      return;
+    }
     this.examName = data.examName || data.data?.testName || 'Test';
     this.duration = Number(data.duration || data.data?.duration || 0);
     this.totalQuestions = Number(data.totalQuestions || data.data?.questions?.length || 0);
@@ -141,7 +153,8 @@ export class InstructionsComponent implements OnInit {
   }
 
   async onAccept(): Promise<void> {
-    if (this.testKey.startsWith('exam_')) {
+    const isSEB = /\bSEB\//i.test(navigator.userAgent || '');
+    if (this.testKey.startsWith('exam_') && !isSEB) {
       try {
         const el = document.documentElement as any;
         if (el.requestFullscreen) {
@@ -153,7 +166,7 @@ export class InstructionsComponent implements OnInit {
         // Test player will prompt fullscreen if browser blocked it
       }
     }
-    this.router.navigate(['/test-player', this.testKey]);
+    this.router.navigate(['/test-player', this.testKey], { replaceUrl: true });
   }
 
   onDecline(): void {

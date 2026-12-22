@@ -24,54 +24,79 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, LatexHtmlComponent, CalculatorModalComponent],
   template: `
-    <div class="d-flex flex-column vh-100 bg-light" *ngIf="!isLoading; else loadingTpl">
+    <div class="tp-shell" [class.exam-no-select]="examLockActive" *ngIf="!isLoading; else loadingTpl">
       <!-- Top Bar -->
-      <header class="bg-white border-bottom px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div class="d-flex align-items-center gap-2">
-          <span class="fw-bold text-primary">{{ examTitle }}</span>
-          <span class="badge bg-light text-dark border" *ngIf="examCode">{{ examCode }}</span>
+      <header class="tp-header">
+        <div class="tp-head-left">
+          <span class="tp-title">{{ examTitle }}</span>
+          <span class="tp-code mono-code" *ngIf="examCode">{{ examCode }}</span>
           <span
-            class="badge rounded-pill"
-            [class.bg-success-subtle]="network.online$ | async"
-            [class.text-success]="network.online$ | async"
-            [class.bg-warning-subtle]="!(network.online$ | async)"
-            [class.text-warning]="!(network.online$ | async)"
+            class="tp-status"
+            [class.tp-status--online]="network.online$ | async"
+            [class.tp-status--offline]="!(network.online$ | async)"
           >
-            {{ (network.online$ | async) ? 'Online • Auto-saved' : 'Offline • Saving Locally' }}
+            <span class="tp-status-dot"></span>
+            <span>{{ (network.online$ | async) ? 'Online · Auto-saved' : 'Offline · Saving Locally' }}</span>
           </span>
         </div>
 
-        <div class="d-flex align-items-center gap-2">
+        <div class="tp-head-right">
           <!-- Font size -->
-          <div class="btn-group btn-group-sm" role="group">
-            <button class="btn btn-outline-secondary" [class.active]="textSize === 0" (click)="textSize = 0">A-</button>
-            <button class="btn btn-outline-secondary" [class.active]="textSize === 1" (click)="textSize = 1">A</button>
-            <button class="btn btn-outline-secondary" [class.active]="textSize === 2" (click)="textSize = 2">A+</button>
+          <div class="tp-seg" role="group" aria-label="Text size">
+            <button type="button" [class.active]="textSize === 0" (click)="textSize = 0">A-</button>
+            <button type="button" [class.active]="textSize === 1" (click)="textSize = 1">A</button>
+            <button type="button" [class.active]="textSize === 2" (click)="textSize = 2">A+</button>
           </div>
+
+          <!-- Instructions -->
+          <button
+            type="button"
+            class="tp-util-btn"
+            (click)="showInstructionsModal = true"
+            title="View Exam Instructions"
+          >
+            <i class="fa-solid fa-circle-info"></i>
+            <span class="d-none d-sm-inline">Instructions</span>
+          </button>
 
           <!-- Calculator -->
           <button
             *ngIf="calculatorType !== 'none'"
-            class="btn btn-outline-primary btn-sm"
+            type="button"
+            class="tp-util-btn"
+            [class.active]="showCalculator"
             (click)="showCalculator = !showCalculator"
+            title="Open Calculator"
           >
-            <i class="fa-solid fa-calculator me-1"></i> Calc
+            <i class="fa-solid fa-calculator"></i>
+            <span class="d-none d-sm-inline">Calc</span>
+          </button>
+
+          <!-- Mobile Palette Toggle -->
+          <button
+            type="button"
+            class="tp-util-btn d-lg-none"
+            (click)="showMobilePalette = !showMobilePalette"
+            title="Question Palette"
+          >
+            <i class="fa-solid fa-grip"></i>
           </button>
 
           <!-- Timer -->
           <div
-            class="px-3 py-1 rounded-3 fw-bold font-monospace"
+            class="tp-timer tabular-nums"
             [ngClass]="{
-              'bg-danger text-white blink-timer': remainingSeconds <= 60,
-              'bg-warning text-dark': remainingSeconds > 60 && remainingSeconds <= 300,
-              'bg-primary-subtle text-primary': remainingSeconds > 300
+              'tp-timer--danger blink-timer': remainingSeconds <= 60,
+              'tp-timer--warn': remainingSeconds > 60 && remainingSeconds <= 300
             }"
           >
-            <i class="fa-regular fa-clock me-1"></i>{{ formattedTime }}
+            <i class="fa-regular fa-clock"></i>
+            <span>{{ formattedTime }}</span>
           </div>
 
-          <button class="btn btn-success btn-sm fw-semibold px-3" (click)="openSubmitModal()">
-            Submit Test
+          <button type="button" class="tp-submit-top" (click)="openSubmitModal()">
+            <i class="fa-solid fa-check-double d-none d-sm-inline"></i>
+            <span>Submit Test</span>
           </button>
         </div>
       </header>
@@ -84,133 +109,149 @@ import {
       </div>
 
       <!-- Subject & Category Filter Bar -->
-      <div class="bg-white border-bottom px-3 py-2 d-flex flex-wrap align-items-center gap-2">
-        <div class="d-flex align-items-center gap-1 flex-wrap" *ngIf="availableSubjects.length > 1">
+      <div class="tp-subbar">
+        <div class="tp-sub-tabs" *ngIf="availableSubjects.length > 1">
           <button
-            class="btn btn-sm"
-            [ngClass]="selectedSubjectFilter === 'All' ? 'btn-primary' : 'btn-outline-secondary'"
+            type="button"
+            class="tp-sub-tab"
+            [class.active]="selectedSubjectFilter === 'All'"
             (click)="setSubjectFilter('All')"
           >
             All
           </button>
           <button
             *ngFor="let sub of availableSubjects"
-            class="btn btn-sm"
-            [ngClass]="selectedSubjectFilter === sub.name ? 'btn-primary' : 'btn-outline-secondary'"
+            type="button"
+            class="tp-sub-tab"
+            [class.active]="selectedSubjectFilter === sub.name"
             (click)="setSubjectFilter(sub.name)"
           >
             {{ sub.name }}
           </button>
-          <span class="vr mx-1"></span>
         </div>
 
-        <div class="d-flex align-items-center gap-1 flex-wrap">
+        <span class="tp-sub-sep d-none d-sm-block" *ngIf="availableSubjects.length > 1"></span>
+
+        <div class="tp-cat-tabs">
           <button
-            *ngFor="let cat of visibleCategories; let ci = index"
-            class="btn btn-sm"
-            [ngClass]="currentCategory?.id === cat.id ? 'btn-dark' : 'btn-outline-dark'"
+            *ngFor="let cat of visibleCategories"
+            type="button"
+            class="tp-cat-chip"
+            [class.active]="currentCategory?.id === cat.id"
             (click)="selectCategory(cat)"
           >
-            {{ cat.name }} ({{ cat.questions.length }})
+            <span>{{ cat.name }}</span>
+            <span class="tp-cat-count tabular-nums">{{ cat.questions.length }}</span>
           </button>
         </div>
       </div>
 
       <!-- Main Body -->
-      <div class="flex-grow-1 d-flex overflow-hidden">
+      <div class="tp-body">
         <!-- Question Area -->
-        <div class="flex-grow-1 overflow-auto p-3 p-md-4" *ngIf="currentQuestion as q">
-          <div class="card border-0 shadow-sm rounded-4">
-            <div class="card-header bg-white border-bottom py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <div class="d-flex align-items-center gap-2">
-                <span class="fw-bold fs-6">Question {{ q.number }}</span>
-                <span class="badge bg-light text-dark border">{{ currentCategory?.name }}</span>
-                <span class="badge bg-success-subtle text-success">+{{ q.positiveMarks }}</span>
-                <span class="badge bg-danger-subtle text-danger">-{{ q.negativeMarks }}</span>
+        <main class="tp-main" *ngIf="currentQuestion as q">
+          <div class="tp-card">
+            <div class="tp-card-head">
+              <div class="tp-qmeta">
+                <span class="tp-qnum mono-code">Q{{ q.number }}</span>
+                <span class="tp-qtype">{{ currentCategory?.name }}</span>
+                <span class="tp-mark tp-mark--pos tabular-nums">+{{ q.positiveMarks }}</span>
+                <span class="tp-mark tp-mark--neg tabular-nums">-{{ q.negativeMarks }}</span>
               </div>
 
-              <div class="d-flex align-items-center gap-2">
-                <button class="btn btn-sm btn-outline-secondary" (click)="toggleBookmark(q)" title="Bookmark question">
-                  <i class="fa-bookmark" [class.fa-solid]="isBookmarked(q)" [class.fa-regular]="!isBookmarked(q)" [class.text-warning]="isBookmarked(q)"></i>
+              <div class="tp-qactions">
+                <button
+                  type="button"
+                  class="tp-icon-btn"
+                  [class.tp-icon-btn--bookmarked]="isBookmarked(q)"
+                  (click)="toggleBookmark(q)"
+                  title="Bookmark question"
+                >
+                  <i class="fa-bookmark" [class.fa-solid]="isBookmarked(q)" [class.fa-regular]="!isBookmarked(q)"></i>
                 </button>
-                <button class="btn btn-sm btn-outline-danger" (click)="openReportModal(q)" title="Report issue">
+                <button
+                  type="button"
+                  class="tp-icon-btn tp-icon-btn--report"
+                  (click)="openReportModal(q)"
+                  title="Report issue"
+                >
                   <i class="fa-regular fa-flag"></i>
                 </button>
               </div>
             </div>
 
-            <div class="card-body p-3 p-md-4">
+            <div class="tp-card-body">
               <!-- Passage / Comprehension -->
-              <div *ngIf="q.passageHtml" class="p-3 mb-4 rounded-3 bg-light border-start border-4 border-primary">
-                <div class="small fw-bold text-primary mb-1">PASSAGE</div>
-                <app-latex-html [html]="q.passageHtml" [fontSize]="fontSize"></app-latex-html>
+              <div *ngIf="q.passageHtml" class="tp-passage">
+                <div class="tp-passage-kicker">
+                  <i class="fa-regular fa-newspaper"></i>
+                  <span>PASSAGE</span>
+                </div>
+                <app-latex-html [html]="q.passageHtml" [fontSize]="fontSize - 1" [isExam]="isExamMode"></app-latex-html>
               </div>
 
               <!-- Question Stem -->
-              <div class="mb-4">
-                <app-latex-html [html]="q.questionHtml || q.text" [fontSize]="fontSize"></app-latex-html>
+              <div class="tp-stem">
+                <app-latex-html [html]="q.questionHtml || q.text" [fontSize]="fontSize" [isExam]="isExamMode"></app-latex-html>
               </div>
 
               <!-- Options: Single Select / True-False / Single Dropdown -->
-              <div *ngIf="q.type === 'mcqSingle' || q.type === 'trueFalse' || q.type === 'singleDropdown'" class="d-flex flex-column gap-2">
+              <div *ngIf="q.type === 'mcqSingle' || q.type === 'trueFalse' || q.type === 'singleDropdown'" class="tp-options">
                 <div
                   *ngFor="let opt of q.options; let oi = index"
-                  class="option-card p-3 rounded-3 border d-flex align-items-start gap-3"
+                  class="option-card"
                   [class.selected]="q.selectedAnswer === optionLabel(oi)"
                   role="button"
                   (click)="selectSingleOption(q, optionLabel(oi))"
                 >
-                  <div class="option-badge">{{ optionLabel(oi) }}</div>
-                  <div class="flex-grow-1">
-                    <app-latex-html [html]="opt" [fontSize]="fontSize - 1"></app-latex-html>
+                  <div class="option-badge mono-code">{{ optionLabel(oi) }}</div>
+                  <div class="flex-grow-1 min-w-0">
+                    <app-latex-html [html]="opt" [fontSize]="fontSize - 1" [isExam]="isExamMode"></app-latex-html>
                   </div>
                 </div>
               </div>
 
               <!-- Options: Multiple Select / Multi Dropdown -->
-              <div *ngIf="q.type === 'mcqMultiple' || q.type === 'multiDropdown'" class="d-flex flex-column gap-2">
+              <div *ngIf="q.type === 'mcqMultiple' || q.type === 'multiDropdown'" class="tp-options">
                 <div
                   *ngFor="let opt of q.options; let oi = index"
-                  class="option-card p-3 rounded-3 border d-flex align-items-start gap-3"
+                  class="option-card"
                   [class.selected]="isMultiSelected(q, optionLabel(oi))"
                   role="button"
                   (click)="toggleMultiOption(q, optionLabel(oi))"
                 >
-                  <div class="option-badge">{{ optionLabel(oi) }}</div>
-                  <div class="flex-grow-1">
-                    <app-latex-html [html]="opt" [fontSize]="fontSize - 1"></app-latex-html>
+                  <div class="option-badge mono-code">{{ optionLabel(oi) }}</div>
+                  <div class="flex-grow-1 min-w-0">
+                    <app-latex-html [html]="opt" [fontSize]="fontSize - 1" [isExam]="isExamMode"></app-latex-html>
                   </div>
                 </div>
               </div>
 
               <!-- Integer / Numerical -->
-              <div *ngIf="q.type === 'integer' || q.type === 'numerical'" class="mt-3" style="max-width: 320px;">
-                <label class="form-label fw-semibold">
+              <div *ngIf="q.type === 'integer' || q.type === 'numerical'" class="tp-num-box">
+                <label class="tp-num-label">
                   Enter {{ q.type === 'integer' ? 'Integer' : 'Numerical' }} Answer
                 </label>
                 <input
                   type="number"
-                  class="form-control form-control-lg"
+                  class="tp-num-input tabular-nums"
                   [attr.step]="q.type === 'integer' ? '1' : '0.01'"
                   [(ngModel)]="numericalInput"
                   (ngModelChange)="onNumericalChange(q, $event)"
                   placeholder="Type your answer..."
                 />
-                <small class="text-muted" *ngIf="q.minRange != null && q.maxRange != null">
-                  Range: {{ q.minRange }} to {{ q.maxRange }}
-                </small>
               </div>
 
               <!-- Match the Following -->
               <div *ngIf="q.type === 'matchTheFollowing' && q.matchPairs?.length" class="table-responsive mt-3">
-                <table class="table table-bordered align-middle">
-                  <thead class="table-light">
+                <table class="table table-bordered align-middle tp-match-table">
+                  <thead>
                     <tr>
                       <th>Column I</th>
                       <th *ngFor="let r of q.matchPairs![0].rightOptions; let ri = index">
                         {{ r }}
                         <div class="small fw-normal text-muted" *ngIf="q.matchPairs![0].rightTexts[ri]">
-                          <app-latex-html [html]="q.matchPairs![0].rightTexts[ri]" [fontSize]="12"></app-latex-html>
+                          <app-latex-html [html]="q.matchPairs![0].rightTexts[ri]" [fontSize]="12" [isExam]="isExamMode"></app-latex-html>
                         </div>
                       </th>
                     </tr>
@@ -219,7 +260,7 @@ import {
                     <tr *ngFor="let pair of q.matchPairs">
                       <td>
                         <strong>{{ pair.left }}.</strong>
-                        <app-latex-html [html]="pair.leftText" [fontSize]="13"></app-latex-html>
+                        <app-latex-html [html]="pair.leftText" [fontSize]="13" [isExam]="isExamMode"></app-latex-html>
                       </td>
                       <td *ngFor="let r of pair.rightOptions" class="text-center">
                         <input
@@ -236,9 +277,9 @@ import {
 
               <!-- Short Answer / Subjective -->
               <div *ngIf="q.type === 'textType' || q.type === 'subjective'" class="mt-3">
-                <label class="form-label fw-semibold">Your Answer</label>
+                <label class="tp-num-label">Your Answer</label>
                 <textarea
-                  class="form-control"
+                  class="tp-textarea"
                   rows="4"
                   [ngModel]="q.textAnswer || ''"
                   (ngModelChange)="onTextChange(q, $event)"
@@ -248,45 +289,93 @@ import {
             </div>
 
             <!-- Action Footer -->
-            <div class="card-footer bg-white border-top py-3 px-3 d-flex flex-wrap justify-content-between gap-2">
-              <div class="d-flex gap-2">
-                <button class="btn btn-outline-secondary btn-sm" (click)="previousQuestion()" [disabled]="!hasPrevious">
-                  <i class="fa-solid fa-chevron-left me-1"></i> Previous
+            <div class="tp-card-foot">
+              <div class="tp-foot-group">
+                <button type="button" class="tp-btn tp-btn--ghost" (click)="previousQuestion()" [disabled]="!hasPrevious">
+                  <i class="fa-solid fa-chevron-left"></i>
+                  <span>Previous</span>
                 </button>
-                <button class="btn btn-outline-danger btn-sm" (click)="clearResponse()">
+                <button type="button" class="tp-btn tp-btn--danger-ghost" (click)="clearResponse()">
                   Clear Response
                 </button>
               </div>
-              <div class="d-flex flex-wrap gap-2">
-                <button class="btn btn-warning btn-sm text-dark fw-semibold" (click)="markForReviewAndNext()">
-                  Mark for Review &amp; Next
+              <div class="tp-foot-group">
+                <button type="button" class="tp-btn tp-btn--amber" (click)="markForReviewAndNext()">
+                  Mark for Review
                 </button>
-                <button class="btn btn-info btn-sm text-white fw-semibold" (click)="saveAndMarkForReview()">
+                <button type="button" class="tp-btn tp-btn--purple" (click)="saveAndMarkForReview()">
                   Save &amp; Mark
                 </button>
-                <button class="btn btn-primary btn-sm fw-semibold px-3" (click)="saveAndNext()">
-                  Save &amp; Next <i class="fa-solid fa-chevron-right ms-1"></i>
+                <button
+                  *ngIf="!isLastQuestion"
+                  type="button"
+                  class="tp-btn tp-btn--primary"
+                  (click)="saveAndNext()"
+                >
+                  <span>Save &amp; Next</span>
+                  <i class="fa-solid fa-chevron-right"></i>
+                </button>
+                <button
+                  *ngIf="isLastQuestion"
+                  type="button"
+                  class="tp-btn tp-btn--success"
+                  (click)="saveAndSubmit()"
+                >
+                  <i class="fa-solid fa-check"></i>
+                  <span>Submit</span>
                 </button>
               </div>
             </div>
           </div>
-        </div>
+        </main>
 
-        <!-- Question Palette Sidebar -->
-        <aside class="palette-panel bg-white border-start p-3 overflow-auto d-none d-lg-block">
-          <h6 class="fw-bold mb-2">Question Palette</h6>
-          <div class="row g-1 small mb-3">
-            <div class="col-6"><span class="legend-dot bg-success"></span> Answered ({{ countByStatus('answered') }})</div>
-            <div class="col-6"><span class="legend-dot bg-danger"></span> Not Answered ({{ countByStatus('notAnswered') }})</div>
-            <div class="col-6"><span class="legend-dot bg-warning"></span> Marked ({{ countByStatus('markedForReview') }})</div>
-            <div class="col-6"><span class="legend-dot" style="background:#7c3aed;"></span> Ans+Marked ({{ countByStatus('answeredAndMarked') }})</div>
-            <div class="col-12"><span class="legend-dot bg-secondary"></span> Not Visited ({{ countByStatus('notVisited') }})</div>
+        <!-- Question Palette Sidebar (Desktop) -->
+        <aside class="tp-palette d-none d-lg-flex">
+          <div class="tp-pal-head">
+            <h6 class="tp-pal-title">Question Palette</h6>
+            <span class="tp-pal-prog tabular-nums">{{ countByStatus('answered') + countByStatus('answeredAndMarked') }} / {{ allQuestions.length }}</span>
+          </div>
+          <div class="tp-prog-track">
+            <div
+              class="tp-prog-fill"
+              [style.width.%]="allQuestions.length ? ((countByStatus('answered') + countByStatus('answeredAndMarked')) / allQuestions.length) * 100 : 0"
+            ></div>
           </div>
 
-          <div class="d-flex flex-wrap gap-2">
+          <div class="tp-legend">
+            <div class="tp-legend-item">
+              <span class="tp-dot tp-dot--answered"></span>
+              <span class="tp-legend-label">Answered</span>
+              <strong class="tabular-nums">{{ countByStatus('answered') }}</strong>
+            </div>
+            <div class="tp-legend-item">
+              <span class="tp-dot tp-dot--not-answered"></span>
+              <span class="tp-legend-label">Not Answered</span>
+              <strong class="tabular-nums">{{ countByStatus('notAnswered') }}</strong>
+            </div>
+            <div class="tp-legend-item">
+              <span class="tp-dot tp-dot--marked"></span>
+              <span class="tp-legend-label">Marked</span>
+              <strong class="tabular-nums">{{ countByStatus('markedForReview') }}</strong>
+            </div>
+            <div class="tp-legend-item">
+              <span class="tp-dot tp-dot--ans-marked"></span>
+              <span class="tp-legend-label">Ans + Marked</span>
+              <strong class="tabular-nums">{{ countByStatus('answeredAndMarked') }}</strong>
+            </div>
+            <div class="tp-legend-item tp-legend-item--full">
+              <span class="tp-dot tp-dot--not-visited"></span>
+              <span class="tp-legend-label">Not Visited</span>
+              <strong class="tabular-nums">{{ countByStatus('notVisited') }}</strong>
+            </div>
+          </div>
+
+          <div class="tp-pal-sec">{{ currentCategory?.name }}</div>
+          <div class="tp-pal-grid">
             <button
               *ngFor="let pq of paletteQuestions"
-              class="btn btn-sm palette-btn"
+              type="button"
+              class="tp-pal-btn tabular-nums"
               [ngClass]="paletteBtnClass(pq)"
               (click)="jumpToQuestion(pq)"
             >
@@ -294,6 +383,54 @@ import {
             </button>
           </div>
         </aside>
+
+        <!-- Mobile Palette Drawer -->
+        <div *ngIf="showMobilePalette" class="tp-drawer-backdrop d-lg-none" (click)="showMobilePalette = false">
+          <aside class="tp-drawer" (click)="$event.stopPropagation()">
+            <div class="tp-pal-head">
+              <h6 class="tp-pal-title">Question Palette</h6>
+              <button type="button" class="btn-close" (click)="showMobilePalette = false"></button>
+            </div>
+            <div class="tp-legend">
+              <div class="tp-legend-item">
+                <span class="tp-dot tp-dot--answered"></span>
+                <span class="tp-legend-label">Answered</span>
+                <strong class="tabular-nums">{{ countByStatus('answered') }}</strong>
+              </div>
+              <div class="tp-legend-item">
+                <span class="tp-dot tp-dot--not-answered"></span>
+                <span class="tp-legend-label">Not Answered</span>
+                <strong class="tabular-nums">{{ countByStatus('notAnswered') }}</strong>
+              </div>
+              <div class="tp-legend-item">
+                <span class="tp-dot tp-dot--marked"></span>
+                <span class="tp-legend-label">Marked</span>
+                <strong class="tabular-nums">{{ countByStatus('markedForReview') }}</strong>
+              </div>
+              <div class="tp-legend-item">
+                <span class="tp-dot tp-dot--ans-marked"></span>
+                <span class="tp-legend-label">Ans + Marked</span>
+                <strong class="tabular-nums">{{ countByStatus('answeredAndMarked') }}</strong>
+              </div>
+              <div class="tp-legend-item tp-legend-item--full">
+                <span class="tp-dot tp-dot--not-visited"></span>
+                <span class="tp-legend-label">Not Visited</span>
+                <strong class="tabular-nums">{{ countByStatus('notVisited') }}</strong>
+              </div>
+            </div>
+            <div class="tp-pal-grid">
+              <button
+                *ngFor="let pq of paletteQuestions"
+                type="button"
+                class="tp-pal-btn tabular-nums"
+                [ngClass]="paletteBtnClass(pq)"
+                (click)="jumpToQuestion(pq); showMobilePalette = false"
+              >
+                {{ pq.number }}
+              </button>
+            </div>
+          </aside>
+        </div>
       </div>
 
       <!-- Calculator -->
@@ -302,6 +439,57 @@ import {
         [mode]="calculatorType === 'scientific' ? 'scientific' : 'basic'"
         (close)="showCalculator = false"
       ></app-calculator-modal>
+
+      <!-- Exam Instructions Modal -->
+      <div *ngIf="showInstructionsModal" class="modal fade show d-block" tabindex="-1"
+           style="background-color: rgba(15, 23, 42, 0.6); z-index: 1055;"
+           (click)="showInstructionsModal = false">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" (click)="$event.stopPropagation()">
+          <div class="modal-content border-0 bg-white overflow-hidden" style="border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);">
+            <div class="modal-header border-0 py-3 px-4 text-white" style="background-color: #121734;">
+              <div>
+                <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: #f5c400;">EXAM GUIDELINES</div>
+                <h5 class="modal-title fw-bold mb-0">{{ instructionsTitle || 'Exam Instructions' }}</h5>
+              </div>
+              <button type="button" class="btn-close btn-close-white" aria-label="Close" (click)="showInstructionsModal = false"></button>
+            </div>
+            <div class="modal-body p-4" style="color: #1e293b; line-height: 1.65;">
+              <div class="d-flex flex-wrap gap-3 p-3 rounded-3 mb-3 border" style="background-color: #f8fafc;">
+                <div>
+                  <div class="text-uppercase fw-bold" style="font-size: 10.5px; letter-spacing: 0.06em; color: #64748b;">Assessment</div>
+                  <div class="fw-semibold small">{{ examTitle }}</div>
+                </div>
+                <div *ngIf="examCode">
+                  <div class="text-uppercase fw-bold" style="font-size: 10.5px; letter-spacing: 0.06em; color: #64748b;">Code</div>
+                  <div class="fw-semibold small font-monospace">{{ examCode }}</div>
+                </div>
+                <div>
+                  <div class="text-uppercase fw-bold" style="font-size: 10.5px; letter-spacing: 0.06em; color: #64748b;">Duration</div>
+                  <div class="fw-semibold small">{{ totalDurationSeconds / 60 }} min</div>
+                </div>
+              </div>
+
+              <div *ngIf="instructionsHtml; else defaultExamInstr">
+                <app-latex-html [html]="instructionsHtml" [fontSize]="14.5"></app-latex-html>
+              </div>
+              <ng-template #defaultExamInstr>
+                <ul class="mb-0 ps-3 d-flex flex-column gap-2 small">
+                  <li>Read each question carefully before selecting your answer.</li>
+                  <li>Your answers and remaining time are automatically saved locally every 5 seconds.</li>
+                  <li>If your internet disconnects during the exam, continue answering normally. Your responses remain backed up until connection is restored.</li>
+                  <li>Do not exit fullscreen, switch tabs/windows, or press restricted system keys during the exam.</li>
+                  <li>Click <strong>Submit Test</strong> only when you are ready to finish.</li>
+                </ul>
+              </ng-template>
+            </div>
+            <div class="modal-footer border-top bg-light py-2 px-4">
+              <button type="button" class="btn btn-primary btn-sm fw-semibold px-4" (click)="showInstructionsModal = false">
+                Close &amp; Resume Exam
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- Submit Confirmation / 1st Violation Modal -->
       <div *ngIf="showSubmitModal" class="modal fade show d-block" tabindex="-1"
@@ -477,30 +665,255 @@ import {
     </div>
 
     <ng-template #loadingTpl>
-      <div class="vh-100 d-flex flex-column align-items-center justify-content-center">
-        <div class="spinner-border text-primary"></div>
-        <div class="mt-2 text-muted">Loading test paper...</div>
+      <div class="vh-100 d-flex flex-column align-items-center justify-content-center" style="background: #f4f6f9;">
+        <div class="spinner-border" style="color: #121734;"></div>
+        <div class="mt-3 fw-semibold" style="color: #334155; font-size: 14px;">Preparing exam environment...</div>
       </div>
     </ng-template>
   `,
   styles: [`
-    .palette-panel { width: 290px; min-width: 290px; }
-    .palette-btn { width: 38px; height: 38px; font-weight: 600; padding: 0; }
-    .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
-    .option-card { cursor: pointer; transition: all 0.12s ease; background: #fff; }
-    .option-card:hover { background: #f8fafc; border-color: #94a3b8 !important; }
-    .option-card.selected { background: #eef2ff; border-color: #4f46e5 !important; }
-    .option-badge {
-      width: 28px; height: 28px; border-radius: 50%;
-      background: #f1f5f9; font-weight: 700; font-size: 13px;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    :host { display: block; }
+    .tp-shell { display: flex; flex-direction: column; height: 100vh; background: #f4f6f9; overflow: hidden; }
+
+    /* Top Header */
+    .tp-header {
+      background: #121734;
+      color: #fff;
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid #202a52;
+      flex-shrink: 0;
     }
-    .option-card.selected .option-badge { background: #4f46e5; color: #fff; }
+    .tp-head-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .tp-title { font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+    .tp-code { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 5px; background: rgba(255,255,255,0.12); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.16); }
+    .tp-status { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+    .tp-status-dot { width: 7px; height: 7px; border-radius: 50%; }
+    .tp-status--online { background: rgba(22, 163, 74, 0.18); color: #86efac; }
+    .tp-status--online .tp-status-dot { background: #22c55e; }
+    .tp-status--offline { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+    .tp-status--offline .tp-status-dot { background: #f59e0b; }
+
+    .tp-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tp-seg { display: inline-flex; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 7px; overflow: hidden; }
+    .tp-seg button { background: transparent; border: 0; color: #cbd5e1; font-size: 12px; font-weight: 600; height: 32px; padding: 0 10px; cursor: pointer; }
+    .tp-seg button:hover { color: #fff; background: rgba(255,255,255,0.08); }
+    .tp-seg button.active { background: #fff; color: #121734; }
+
+    .tp-util-btn {
+      height: 32px; padding: 0 11px; border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08);
+      color: #f1f5f9; font-size: 12.5px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .tp-util-btn:hover, .tp-util-btn.active { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.35); color: #fff; }
+
+    .tp-timer {
+      height: 32px; padding: 0 12px; border-radius: 7px;
+      background: rgba(245, 196, 0, 0.16); color: #f5c400; border: 1px solid rgba(245, 196, 0, 0.35);
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px;
+    }
+    .tp-timer--warn { background: #f59e0b; color: #111827; border-color: #d97706; }
+    .tp-timer--danger { background: #dc2626; color: #fff; border-color: #b91c1c; }
+
+    .tp-submit-top {
+      height: 32px; padding: 0 14px; border-radius: 7px; border: 0;
+      background: #16a34a; color: #fff; font-size: 12.5px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .tp-submit-top:hover { background: #15803d; }
+
+    /* Sub Bar */
+    .tp-subbar {
+      background: #fff;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 8px 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .tp-sub-tabs, .tp-cat-tabs { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .tp-sub-tab {
+      height: 30px; padding: 0 12px; border-radius: 7px;
+      border: 1px solid transparent; background: transparent;
+      color: #475569; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .tp-sub-tab:hover { background: #f1f5f9; color: #0f172a; }
+    .tp-sub-tab.active { background: #121734; color: #fff; }
+    .tp-sub-sep { width: 1px; height: 20px; background: #cbd5e1; flex-shrink: 0; }
+
+    .tp-cat-chip {
+      height: 30px; padding: 0 11px; border-radius: 999px;
+      border: 1px solid #cbd5e1; background: #fff;
+      color: #334155; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
+    }
+    .tp-cat-chip:hover { border-color: #94a3b8; background: #f8fafc; }
+    .tp-cat-chip.active { background: #eef2ff; border-color: #121734; color: #121734; }
+    .tp-cat-count { font-size: 11px; font-weight: 700; opacity: 0.72; }
+
+    /* Body Layout */
+    .tp-body { flex: 1; display: flex; overflow: hidden; min-height: 0; }
+    .tp-main { flex: 1; overflow-y: auto; padding: 20px 22px 28px; min-width: 0; }
+
+    .tp-card {
+      max-width: 960px; margin: 0 auto;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+      overflow: hidden; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .tp-card-head {
+      padding: 12px 20px; background: #fafbfc; border-bottom: 1px solid #eef2f6;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .tp-qmeta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tp-qnum { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 6px; background: #121734; color: #fff; }
+    .tp-qtype { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 6px; background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+    .tp-mark { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
+    .tp-mark--pos { background: #dcfce7; color: #166534; }
+    .tp-mark--neg { background: #fee2e2; color: #991b1b; }
+
+    .tp-qactions { display: flex; align-items: center; gap: 6px; }
+    .tp-icon-btn {
+      width: 32px; height: 32px; border-radius: 7px; border: 1px solid #cbd5e1;
+      background: #fff; color: #64748b; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .tp-icon-btn:hover { background: #f8fafc; color: #0f172a; border-color: #94a3b8; }
+    .tp-icon-btn--bookmarked { background: #fefce8; border-color: #facc15; color: #ca8a04; }
+    .tp-icon-btn--report:hover { background: #fef2f2; border-color: #fca5a5; color: #dc2626; }
+
+    .tp-card-body { padding: 22px 24px; }
+    .tp-passage { padding: 14px 16px; margin-bottom: 20px; border-radius: 8px; background: #f8fafc; border-left: 3px solid #121734; }
+    .tp-passage-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; color: #475569; margin-bottom: 6px; }
+    .tp-stem { margin-bottom: 22px; color: #0f172a; line-height: 1.65; }
+
+    .tp-options { display: flex; flex-direction: column; gap: 10px; }
+    .option-card {
+      cursor: pointer; transition: all 0.12s ease;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+      padding: 13px 16px; display: flex; align-items: flex-start; gap: 12px;
+    }
+    .option-card:hover { background: #f8fafc; border-color: #94a3b8; }
+    .option-card.selected { background: #eef2ff; border-color: #121734; box-shadow: 0 0 0 1px #121734; }
+    .option-badge {
+      width: 28px; height: 28px; border-radius: 7px;
+      background: #f1f5f9; color: #1e293b; font-weight: 700; font-size: 12.5px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      border: 1px solid #e2e8f0;
+    }
+    .option-card.selected .option-badge { background: #121734; color: #fff; border-color: #121734; }
+
+    .tp-num-box { max-width: 320px; margin-top: 8px; }
+    .tp-num-label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; }
+    .tp-num-input {
+      width: 100%; height: 46px; padding: 0 14px; border-radius: 9px;
+      border: 1.5px solid #cbd5e1; font-size: 16px; font-weight: 600; color: #0f172a;
+      background: #fff; outline: none;
+    }
+    .tp-num-input:focus { border-color: #121734; box-shadow: 0 0 0 3px rgba(18, 23, 52, 0.1); }
+    .tp-textarea {
+      width: 100%; padding: 12px 14px; border-radius: 9px;
+      border: 1.5px solid #cbd5e1; font-size: 14px; color: #0f172a; outline: none;
+    }
+    .tp-textarea:focus { border-color: #121734; box-shadow: 0 0 0 3px rgba(18, 23, 52, 0.1); }
+    .tp-match-table thead th { background: #f8fafc; font-size: 12.5px; color: #334155; }
+
+    /* Action Footer */
+    .tp-card-foot {
+      padding: 14px 20px; background: #fafbfc; border-top: 1px solid #eef2f6;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .tp-foot-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tp-btn {
+      height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+      border: 1px solid transparent; transition: all 0.12s ease;
+    }
+    .tp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .tp-btn--ghost { background: #fff; border-color: #cbd5e1; color: #334155; }
+    .tp-btn--ghost:hover:not(:disabled) { background: #f1f5f9; border-color: #94a3b8; }
+    .tp-btn--danger-ghost { background: #fff; border-color: #fecaca; color: #b91c1c; }
+    .tp-btn--danger-ghost:hover { background: #fef2f2; border-color: #f87171; }
+    .tp-btn--amber { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+    .tp-btn--amber:hover { background: #fde68a; }
+    .tp-btn--purple { background: #ede9fe; border-color: #c4b5fd; color: #5b21b6; }
+    .tp-btn--purple:hover { background: #ddd6fe; }
+    .tp-btn--primary { background: #121734; color: #fff; padding: 0 18px; }
+    .tp-btn--primary:hover { background: #1e2958; }
+    .tp-btn--success { background: #16a34a; color: #fff; padding: 0 20px; }
+    .tp-btn--success:hover { background: #15803d; }
+
+    /* Right Palette */
+    .tp-palette {
+      width: 296px; min-width: 296px; background: #fff; border-left: 1px solid #e2e8f0;
+      padding: 18px 16px; flex-direction: column; overflow-y: auto; flex-shrink: 0;
+    }
+    .tp-pal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .tp-pal-title { font-size: 13.5px; font-weight: 700; color: #0f172a; margin: 0; }
+    .tp-pal-prog { font-size: 12px; font-weight: 700; color: #121734; background: #eef2ff; padding: 2px 8px; border-radius: 999px; }
+    .tp-prog-track { height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-bottom: 14px; }
+    .tp-prog-fill { height: 100%; background: #16a34a; border-radius: 999px; transition: width 0.2s ease; }
+
+    .tp-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-bottom: 16px; padding: 10px; border-radius: 9px; background: #f8fafc; border: 1px solid #e2e8f0; }
+    .tp-legend-item { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #475569; }
+    .tp-legend-item--full { grid-column: 1 / -1; }
+    .tp-legend-label { flex: 1; white-space: nowrap; }
+    .tp-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+    .tp-dot--answered { background: #16a34a; }
+    .tp-dot--not-answered { background: #dc2626; }
+    .tp-dot--marked { background: #d97706; }
+    .tp-dot--ans-marked { background: #6d28d9; }
+    .tp-dot--not-visited { background: #cbd5e1; }
+
+    .tp-pal-sec { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 10px; }
+    .tp-pal-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .tp-pal-btn {
+      height: 38px; border-radius: 8px; font-size: 13px; font-weight: 700;
+      border: 1.5px solid #e2e8f0; background: #f8fafc; color: #334155;
+      cursor: pointer; transition: transform 0.08s ease;
+    }
+    .tp-pal-btn:hover { transform: translateY(-1px); }
+    .tp-pal--answered { background: #16a34a; border-color: #15803d; color: #fff; }
+    .tp-pal--not-answered { background: #dc2626; border-color: #b91c1c; color: #fff; }
+    .tp-pal--marked { background: #f59e0b; border-color: #d97706; color: #111827; }
+    .tp-pal--ans-marked { background: #6d28d9; border-color: #5b21b6; color: #fff; }
+    .tp-pal--active { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #121734; }
+
+    /* Mobile Drawer */
+    .tp-drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 1050; display: flex; justify-content: flex-end; }
+    .tp-drawer { width: min(320px, 88vw); height: 100%; background: #fff; padding: 18px 16px; overflow-y: auto; box-shadow: -8px 0 30px rgba(0,0,0,0.2); }
+
     .blink-timer { animation: pulse 1s infinite; }
-    @keyframes pulse { 50% { opacity: 0.7; } }
+    @keyframes pulse { 50% { opacity: 0.72; } }
     .malpractice-strip {
       background-color: #b91c1c;
       border-bottom: 2px solid #7f1d1d;
+    }
+    .exam-no-select,
+    .exam-no-select * {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      user-select: none;
+    }
+    .exam-no-select input,
+    .exam-no-select textarea {
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      user-select: text;
+    }
+
+    @media (max-width: 767.98px) {
+      .tp-header { padding: 8px 12px; }
+      .tp-title { max-width: 180px; font-size: 14px; }
+      .tp-main { padding: 12px 10px 24px; }
+      .tp-card-body { padding: 16px 14px; }
+      .tp-card-foot { padding: 12px 14px; }
     }
   `],
 })
@@ -530,6 +943,10 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   textSize = 1;
   calculatorType: 'none' | 'basic' | 'scientific' = 'none';
   showCalculator = false;
+  showMobilePalette = false;
+  showInstructionsModal = false;
+  instructionsTitle = 'Exam Instructions';
+  instructionsHtml = '';
 
   totalDurationSeconds = 1800;
   remainingSeconds = 1800;
@@ -548,7 +965,12 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   isSubmitting = false;
   private isCompleted = false;
 
+  get examLockActive(): boolean {
+    return this.isExamMode && !this.isCompleted;
+  }
+
   // Screen lock & anti-leave state
+  readonly isSafeExamBrowser = /\bSEB\//i.test(navigator.userAgent || '');
   needsFullscreenLock = false;
   isPaused = false;
   pauseReason = '';
@@ -583,7 +1005,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
 
   @HostListener('window:blur')
   onWindowBlur(): void {
-    if (this.isExamMode) {
+    if (this.isExamMode && !this.isSafeExamBrowser) {
       this.triggerLockViolation('You moved focus outside the exam window.');
     }
   }
@@ -591,12 +1013,14 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   @HostListener('document:fullscreenchange')
   @HostListener('document:webkitfullscreenchange')
   onFullscreenChange(): void {
-    if (!this.isExamMode || this.isCompleted || this.isSubmitting) return;
+    if (!this.isExamMode || this.isSafeExamBrowser || this.isCompleted || this.isSubmitting) return;
     const inFs = this.isInFullscreen();
     this.needsFullscreenLock = !inFs;
     if (inFs) {
       this.stopLockCountdown();
+      this.lockKeyboardEscape();
     } else {
+      this.unlockKeyboard();
       this.triggerLockViolation('Fullscreen mode was exited during the exam.');
     }
   }
@@ -615,17 +1039,74 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     }
   }
 
+  private isEditableTarget(target: EventTarget | null): boolean {
+    const tag = (target as HTMLElement | null)?.tagName?.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA';
+  }
+
+  @HostListener('document:copy', ['$event'])
+  @HostListener('document:cut', ['$event'])
+  @HostListener('document:dragstart', ['$event'])
+  onBlockedClipboardOrDrag(event: Event): void {
+    if (!this.isExamMode || this.isCompleted) return;
+    if (event.type !== 'dragstart' && this.isEditableTarget(event.target)) return;
+    event.preventDefault();
+  }
+
+  @HostListener('document:selectstart', ['$event'])
+  onSelectStart(event: Event): void {
+    if (!this.isExamMode || this.isCompleted) return;
+    if (this.isEditableTarget(event.target)) return;
+    event.preventDefault();
+  }
+
   @HostListener('document:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if (!this.isExamMode || this.isCompleted) return;
-    const key = event.key.toLowerCase();
+    const key = (event.key || '').toLowerCase();
+    const code = (event.code || '').toLowerCase();
     const ctrlOrMeta = event.ctrlKey || event.metaKey;
+
     if (
-      key === 'f12' ||
-      (ctrlOrMeta && event.shiftKey && (key === 'i' || key === 'j' || key === 'c')) ||
-      (ctrlOrMeta && (key === 'u' || key === 'c' || key === 'x' || key === 'v' || key === 'p' || key === 's'))
+      key === 'meta' ||
+      key === 'os' ||
+      event.metaKey ||
+      code === 'metaleft' ||
+      code === 'metaright'
     ) {
       event.preventDefault();
+      this.triggerLockViolation('Windows / System key press is not allowed during the exam.');
+      return;
+    }
+
+    if (key === 'printscreen' || code === 'printscreen') {
+      event.preventDefault();
+      this.triggerLockViolation('Screen capture (PrintScreen) is not allowed during the exam.');
+      return;
+    }
+
+    const isEditable = this.isEditableTarget(event.target);
+    if (
+      key === 'f5' ||
+      key === 'f12' ||
+      (ctrlOrMeta && key === 'r') ||
+      (event.altKey && (key === 'arrowleft' || key === 'arrowright')) ||
+      (ctrlOrMeta && event.shiftKey && (key === 'i' || key === 'j' || key === 'c')) ||
+        (ctrlOrMeta && (key === 'u' || key === 'p' || key === 's')) ||
+      (!isEditable && ctrlOrMeta && (key === 'a' || key === 'c' || key === 'x' || key === 'v'))
+    ) {
+      event.preventDefault();
+    }
+  }
+
+  @HostListener('document:keyup', ['$event'])
+  onKeyUp(event: KeyboardEvent): void {
+    if (!this.isExamMode || this.isCompleted) return;
+    const key = (event.key || '').toLowerCase();
+    const code = (event.code || '').toLowerCase();
+    if (key === 'printscreen' || code === 'printscreen') {
+      event.preventDefault();
+      this.triggerLockViolation('Screen capture (PrintScreen) is not allowed during the exam.');
     }
   }
 
@@ -635,7 +1116,20 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
 
     const stored = await this.storage.read(this.testKey);
     if (!stored) {
-      this.router.navigate([this.isExamMode ? '/exams' : '/home']);
+      this.router.navigate([this.isExamMode ? '/exams' : '/home'], { replaceUrl: true });
+      return;
+    }
+
+    if (stored.completed) {
+      if (this.isExamMode) {
+        const examId = this.testKey.replace(/^exam_/, '');
+        this.router.navigate(['/exam-analysis', examId], {
+          replaceUrl: true,
+          state: { examId, examCode: stored.examCode || '', examName: stored.examName || 'Exam' },
+        });
+      } else {
+        this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
+      }
       return;
     }
 
@@ -644,12 +1138,18 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       this.examTitle = stored.examName || 'Exam';
       this.examCode = stored.examCode || '';
       this.totalDurationSeconds = Number(stored.duration || 30) * 60;
+      const instr = stored.instructions || stored.data?.instructions;
+      this.instructionsTitle = instr?.title || 'Exam Instructions';
+      this.instructionsHtml = instr?.contentHtml || '';
       this.categories = this.parser.parseExamResponse(stored);
       this.parseCalculatorType(stored.calculatorType);
     } else {
       const testJson = stored.testJson || stored;
       this.examTitle = testJson?.data?.testName || 'Assignment';
       this.totalDurationSeconds = Number(testJson?.data?.duration || 30) * 60;
+      const instr = testJson?.instructions || testJson?.data?.instructions;
+      this.instructionsTitle = instr?.title || 'Exam Instructions';
+      this.instructionsHtml = instr?.contentHtml || '';
       const parsed = this.parser.parseAssignmentResponse(testJson);
       this.categories = parsed.categories;
       this.correctAnswersMap = parsed.correctAnswersMap;
@@ -677,11 +1177,14 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     }
     this.stopHeartbeat();
     this.stopLockCountdown();
-    this.saveProgressNow();
+    if (!this.isCompleted) {
+      this.saveProgressNow();
+    }
     this.exitFullscreen();
   }
 
   private isInFullscreen(): boolean {
+    if (this.isSafeExamBrowser) return true;
     const doc = document as any;
     return !!(doc.fullscreenElement || doc.webkitFullscreenElement);
   }
@@ -690,9 +1193,17 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     this.lockStartedAtMs = Date.now();
     history.pushState(null, '', location.href);
     this.needsFullscreenLock = !this.isInFullscreen();
+    if (!this.needsFullscreenLock && !this.isSafeExamBrowser) {
+      this.lockKeyboardEscape();
+    }
   }
 
   async enterFullscreen(): Promise<void> {
+    if (this.isSafeExamBrowser) {
+      this.needsFullscreenLock = false;
+      this.lockStartedAtMs = Date.now();
+      return;
+    }
     try {
       const el = document.documentElement as any;
       if (el.requestFullscreen) {
@@ -702,20 +1213,40 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       }
       this.needsFullscreenLock = false;
       this.lockStartedAtMs = Date.now();
+      await this.lockKeyboardEscape();
     } catch {
       // Browser refused fullscreen
     }
   }
 
+  private async lockKeyboardEscape(): Promise<void> {
+    try {
+      const kb = (navigator as any)?.keyboard;
+      if (kb?.lock) {
+        await kb.lock(['Escape']);
+      }
+    } catch {
+      // Keyboard Lock API requires HTTPS + fullscreen in Chromium; ignore if unsupported
+    }
+  }
+
+  private unlockKeyboard(): void {
+    try {
+      const kb = (navigator as any)?.keyboard;
+      kb?.unlock?.();
+    } catch { }
+  }
+
   private exitFullscreen(): void {
+    this.unlockKeyboard();
     try {
       const doc = document as any;
       if (doc.fullscreenElement && doc.exitFullscreen) {
-        doc.exitFullscreen().catch(() => {});
+        doc.exitFullscreen().catch(() => { });
       } else if (doc.webkitFullscreenElement && doc.webkitExitFullscreen) {
         doc.webkitExitFullscreen();
       }
-    } catch {}
+    } catch { }
   }
 
   private stopLockCountdown(): void {
@@ -797,7 +1328,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           answeredCount: this.countByStatus('answered') + this.countByStatus('answeredAndMarked'),
           totalQuestions: this.allQuestions.length,
         });
-      } catch {}
+      } catch { }
     }
   }
 
@@ -857,7 +1388,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           }
         }
       }
-    } catch {}
+    } catch { }
   }
 
   async returnToExam(): Promise<void> {
@@ -1118,6 +1649,15 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     return this.currentQuestionIndex > 0 || this.currentCategoryIndex > 0;
   }
 
+  get isLastQuestion(): boolean {
+    const cat = this.currentCategory;
+    if (!cat) return false;
+    return (
+      this.currentCategoryIndex >= this.categories.length - 1 &&
+      this.currentQuestionIndex >= cat.questions.length - 1
+    );
+  }
+
   previousQuestion(): void {
     this.recordTimeForCurrent();
     if (this.currentQuestionIndex > 0) {
@@ -1169,6 +1709,16 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     this.goNext();
   }
 
+  saveAndSubmit(): void {
+    const q = this.currentQuestion;
+    if (q) {
+      q.status = this.isSkipped(q) ? 'notAnswered' : 'answered';
+    }
+    this.recordTimeForCurrent();
+    this.saveProgressNow();
+    this.openSubmitModal();
+  }
+
   saveAndMarkForReview(): void {
     const q = this.currentQuestion;
     if (q) {
@@ -1189,13 +1739,13 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   paletteBtnClass(q: Question): string {
-    const active = q.number === this.currentQuestion?.number ? 'border border-dark border-2 ' : '';
+    const active = q.number === this.currentQuestion?.number ? 'tp-pal--active ' : '';
     switch (q.status) {
-      case 'answered': return active + 'btn-success text-white';
-      case 'notAnswered': return active + 'btn-danger text-white';
-      case 'markedForReview': return active + 'btn-warning text-dark';
-      case 'answeredAndMarked': return active + 'btn-primary text-white';
-      default: return active + 'btn-light border';
+      case 'answered': return active + 'tp-pal--answered';
+      case 'notAnswered': return active + 'tp-pal--not-answered';
+      case 'markedForReview': return active + 'tp-pal--marked';
+      case 'answeredAndMarked': return active + 'tp-pal--ans-marked';
+      default: return active;
     }
   }
 
@@ -1240,7 +1790,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           } else {
             await this.api.removeBookmark({ entiId: user.tenantId, studentId: user.studentId, questionId: q.questionId });
           }
-        } catch {}
+        } catch { }
       }
     } else {
       this.bookmarkedSet.add(q.questionId);
@@ -1261,7 +1811,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
               questionId: q.questionId,
             });
           }
-        } catch {}
+        } catch { }
       }
     }
   }
@@ -1295,7 +1845,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           comment: this.reportComment,
         });
       }
-    } catch {}
+    } catch { }
     this.reportTargetQuestion = null;
   }
 
@@ -1332,7 +1882,9 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       if (!reachable) {
         if (isTimeout) {
           await this.sync.refreshPendingCount();
-          this.router.navigate(['/exams']);
+          this.isCompleted = true;
+          this.exitFullscreen();
+          this.router.navigate(['/exams'], { replaceUrl: true });
           return;
         }
         this.submitError =
@@ -1360,6 +1912,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           if (this.timerHandle) clearInterval(this.timerHandle);
           const examId = this.testKey.replace(/^exam_/, '');
           this.router.navigate(['/exam-analysis', examId], {
+            replaceUrl: true,
             state: { examId, examCode: this.examCode, examName: this.examTitle },
           });
         } else {
@@ -1367,12 +1920,18 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         }
       } catch (err: any) {
         if (err?.status === 409) {
+          await this.storage.save(this.testKey, {
+            ...this.rawData,
+            completed: true,
+            pendingSync: false,
+            timestamp: new Date().toISOString(),
+          });
           await this.storage.remove(this.progressKey);
           this.storage.setActiveExamId(null);
           this.isCompleted = true;
           this.exitFullscreen();
           const examId = this.testKey.replace(/^exam_/, '');
-          this.router.navigate(['/exam-analysis', examId]);
+          this.router.navigate(['/exam-analysis', examId], { replaceUrl: true });
           return;
         }
         this.submitError =
@@ -1405,7 +1964,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         if (this.network.isOnline) {
           await this.api.submitAssignmentResult(serverBody);
         }
-      } catch {}
+      } catch { }
       await this.storage.save(this.testKey, {
         ...this.rawData,
         completed: true,
@@ -1416,7 +1975,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       this.isCompleted = true;
       this.isSubmitting = false;
       if (this.timerHandle) clearInterval(this.timerHandle);
-      this.router.navigate(['/test-analysis', this.testKey]);
+      this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
     }
   }
 
