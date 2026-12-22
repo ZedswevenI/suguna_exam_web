@@ -86,14 +86,14 @@ import { environment } from '../../../environments/environment';
           <div class="desk-heading">
             <h2>Sign in to your portal</h2>
             <p>
-              Enter the enrolment or admission number issued on your student ID card.
+              Enter the enrolment number issued on your student ID card.
             </p>
           </div>
 
           <form (ngSubmit)="onLogin()" novalidate>
             <div class="field-group">
               <label for="enrolmentNo" class="field-label">
-                Enrolment / Admission Number
+                Enrolment Number
               </label>
               <div class="field-wrap" [class.field-wrap--error]="!!errorMessage">
                 <i class="fa-regular fa-id-card field-icon" aria-hidden="true"></i>
