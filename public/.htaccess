@@ -1,0 +1,141 @@
+# ----------------------------------------------------------------------
+# Zedsweven I Exam Web (Angular SPA) — cPanel / Apache Configuration
+# Upload this file together with index.html and all built assets into
+# public_html (or your subdomain's document root).
+# ----------------------------------------------------------------------
+
+# Prevent directory listing and MultiViews conflicts
+Options -Indexes -MultiViews
+
+# Hide server signature where permitted by hosting provider
+ServerSignature Off
+
+# Force UTF-8 encoding
+AddDefaultCharset UTF-8
+
+# ----------------------------------------------------------------------
+# URL Rewriting (Angular SPA Routing + Security)
+# ----------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Optional: Force HTTPS once SSL/AutoSSL is active on your domain.
+  # Uncomment the two lines below only after https:// works cleanly.
+  # RewriteCond %{HTTPS} !=on
+  # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Block access to hidden files/folders (.env, .git, .htaccess, etc.)
+  # while keeping .well-known open for cPanel AutoSSL / Let's Encrypt.
+  RewriteRule ^\.well-known/ - [L]
+  RewriteRule (^|/)\. - [F,L]
+
+  # Allow existing files, directories, and symlinks to load directly
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d [OR]
+  RewriteCond %{REQUEST_FILENAME} -l
+  RewriteRule ^ - [L]
+
+  # Return real 404 for missing static asset requests instead of index.html
+  RewriteCond %{REQUEST_URI} \.(?:js|mjs|css|map|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|otf|json|xml|txt)$ [NC]
+  RewriteRule ^ - [R=404,L]
+
+  # Send all Angular routes (e.g. /login, /exams, /test-player/...) to index.html
+  RewriteRule ^ /index.html [L]
+</IfModule>
+
+# Ensure direct access to dotfiles is denied even without mod_rewrite
+<FilesMatch "^\.(?!well-known)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# ----------------------------------------------------------------------
+# MIME Types
+# ----------------------------------------------------------------------
+<IfModule mod_mime.c>
+  AddType application/javascript js mjs
+  AddType text/css css
+  AddType image/svg+xml svg svgz
+  AddType image/webp webp
+  AddType font/woff woff
+  AddType font/woff2 woff2
+  AddType application/json json
+  AddType application/manifest+json webmanifest
+</IfModule>
+
+# ----------------------------------------------------------------------
+# Security Headers
+# ----------------------------------------------------------------------
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+  Header always set X-XSS-Protection "1; mode=block"
+  Header always unset X-Powered-By
+  Header unset X-Powered-By
+
+  # Never cache index.html so users always receive the latest deployment
+  <FilesMatch "^index\.html$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+
+  # Long-term immutable cache for Angular content-hashed JS/CSS/font assets
+  <FilesMatch "\.(?:js|mjs|css|woff2?|ttf|eot|otf)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+
+  # Moderate cache for images and icons
+  <FilesMatch "\.(?:png|jpe?g|gif|svg|webp|ico)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+</IfModule>
+
+# ----------------------------------------------------------------------
+# Caching Fallbacks (mod_expires)
+# ----------------------------------------------------------------------
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresDefault "access plus 1 hour"
+  ExpiresByType text/html "access plus 0 seconds"
+  ExpiresByType application/json "access plus 0 seconds"
+  ExpiresByType application/javascript "access plus 1 year"
+  ExpiresByType text/css "access plus 1 year"
+  ExpiresByType font/woff2 "access plus 1 year"
+  ExpiresByType font/woff "access plus 1 year"
+  ExpiresByType font/ttf "access plus 1 year"
+  ExpiresByType image/png "access plus 1 month"
+  ExpiresByType image/jpeg "access plus 1 month"
+  ExpiresByType image/webp "access plus 1 month"
+  ExpiresByType image/svg+xml "access plus 1 month"
+  ExpiresByType image/x-icon "access plus 1 month"
+</IfModule>
+
+# ----------------------------------------------------------------------
+# Gzip Compression (mod_deflate)
+# ----------------------------------------------------------------------
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/plain
+  AddOutputFilterByType DEFLATE text/html
+  AddOutputFilterByType DEFLATE text/css
+  AddOutputFilterByType DEFLATE text/javascript
+  AddOutputFilterByType DEFLATE application/javascript
+  AddOutputFilterByType DEFLATE application/x-javascript
+  AddOutputFilterByType DEFLATE application/json
+  AddOutputFilterByType DEFLATE application/xml
+  AddOutputFilterByType DEFLATE image/svg+xml
+  AddOutputFilterByType DEFLATE font/ttf
+  AddOutputFilterByType DEFLATE font/otf
+  AddOutputFilterByType DEFLATE application/vnd.ms-fontobject
+</IfModule>
+
+# Fallback SPA error page if mod_rewrite is disabled
+ErrorDocument 404 /index.html

@@ -98,7 +98,11 @@ export class CalculatorModalComponent {
     }
     if (btn === '=') {
       try {
-        const expr = (this.expression + this.display).replace(/\^/g, '**');
+        const trimmedExpr = this.expression.trimEnd();
+        const combined = trimmedExpr.endsWith(')') && this.display === '0'
+          ? trimmedExpr
+          : this.expression + this.display;
+        const expr = combined.replace(/\^/g, '**');
         // Safe arithmetic evaluation
         if (!/^[0-9+\-*/().%\s*]+$/.test(expr)) {
           this.display = 'Error';
@@ -113,7 +117,12 @@ export class CalculatorModalComponent {
       return;
     }
     if (['/', '*', '-', '+', '%'].includes(btn)) {
-      this.expression += `${this.display} ${btn} `;
+      const trimmedExpr = this.expression.trimEnd();
+      if (trimmedExpr.endsWith(')') && this.display === '0') {
+        this.expression = `${trimmedExpr} ${btn} `;
+      } else {
+        this.expression += `${this.display} ${btn} `;
+      }
       this.display = '0';
       return;
     }
@@ -135,10 +144,15 @@ export class CalculatorModalComponent {
       case 'π': res = Math.PI; break;
       case '1/x': res = val !== 0 ? 1 / val : NaN; break;
       case '(':
+        this.expression += '(';
+        return;
       case ')':
+        this.expression += `${this.display})`;
+        this.display = '0';
+        return;
       case '^':
-        this.expression += fn === '^' ? `${this.display}^` : fn;
-        if (fn === '^') this.display = '0';
+        this.expression += `${this.display}^`;
+        this.display = '0';
         return;
     }
     this.display = Number.isFinite(res) ? String(Number(res.toPrecision(10))) : 'Error';

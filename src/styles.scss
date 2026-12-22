@@ -1,27 +1,44 @@
 :root {
-  --primary: #4f46e5;
-  --primary-dark: #3730a3;
-  --primary-light: #6f66e6;
-  --primary-soft: #f9e7ff;
-  --bg-page: #f0f4f8;
-  --bg-card: #ffffff;
-  --text-primary: #212121;
-  --text-secondary: #757575;
-  --border-color: #e0e0e0;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'SFMono-Regular', monospace;
+  --bs-body-font-family: var(--font-sans);
 
-  /* Question Palette Colors (matching suguna_exam_app) */
+  --brand-navy: #121734;
+  --brand-navy-hover: #1b224b;
+  --brand-indigo: #1e1d72;
+  --brand-gold: #f5c400;
+
+  --primary: #121734;
+  --primary-dark: #0c1026;
+  --primary-light: #334155;
+  --primary-soft: #eef2ff;
+
+  --bg-page: #f4f6f9;
+  --bg-card: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --border-color: #e2e8f0;
+
+  /* Question Palette Colors (preserved for test-player) */
   --not-visited: #e0e0e0;
-  --answered: #4caf50;
-  --marked: #ff9800;
-  --not-answered: #e53935;
-  --answered-marked: #6f66e6;
+  --answered: #16a34a;
+  --marked: #d97706;
+  --not-answered: #dc2626;
+  --answered-marked: #4f46e5;
 
   /* Score Circle Colors */
-  --score-red: #e53935;
-  --score-orange: #ff6f00;
-  --score-yellow: #ffd600;
-  --score-light-green: #8bc34a;
-  --score-dark-green: #388e3c;
+  --score-red: #dc2626;
+  --score-orange: #ea580c;
+  --score-yellow: #eab308;
+  --score-light-green: #84cc16;
+  --score-dark-green: #16a34a;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 html,
@@ -29,34 +46,52 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
-  font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-  background-color: #f0f4f8;
-  color: #212121;
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  background-color: var(--bg-page);
+  color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono-code {
+  font-family: var(--font-mono);
 }
 
 /* Windows 8 / Chrome 109 safe flat-UI utilities */
 .exam-card {
   background-color: #ffffff;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
 }
 
 .exam-header-bar {
-  background-color: #3730a3;
+  background-color: #121734;
   color: #ffffff;
 }
 
 .btn-exam-primary {
-  background-color: #4f46e5;
-  border-color: #4f46e5;
+  background-color: #121734;
+  border-color: #121734;
   color: #ffffff;
 }
 
 .btn-exam-primary:hover,
 .btn-exam-primary:focus {
-  background-color: #3730a3;
-  border-color: #3730a3;
+  background-color: #1f2752;
+  border-color: #1f2752;
   color: #ffffff;
 }
 
@@ -77,4 +112,30 @@ body {
 .latex-content th {
   border: 1px solid #cbd5e1;
   padding: 6px 10px;
+}
+
+/* Smooth View Transitions (progressive enhancement; instant fallback on older browsers) */
+@keyframes vtFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes vtFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+::view-transition-old(root) {
+  animation: 110ms ease-out both vtFadeOut;
+}
+
+::view-transition-new(root) {
+  animation: 160ms ease-in both vtFadeIn;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
 }

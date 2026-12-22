@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { StudentLoginResponse } from '../models/exam.models';
 
-const DB_NAME = 'suguna_exam_db';
+const DB_NAME = 'zedsweven_exam_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv_store';
 

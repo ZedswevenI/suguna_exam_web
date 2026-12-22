@@ -548,7 +548,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   isSubmitting = false;
   private isCompleted = false;
 
-  // Screen lock & anti-leave state (mirrors suguna_exam_app's exam_lock)
+  // Screen lock & anti-leave state
   needsFullscreenLock = false;
   isPaused = false;
   pauseReason = '';
@@ -901,7 +901,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   private saveProgressNow(): void {
-    if (!this.categories.length) return;
+    if (this.isCompleted || !this.categories.length) return;
     const questionsState: Record<number, SavedQuestionState> = {};
     for (const q of this.allQuestions) {
       questionsState[q.number] = {
@@ -1409,6 +1409,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         timestamp: new Date().toISOString(),
       });
       await this.storage.remove(this.progressKey);
+      this.isCompleted = true;
       this.isSubmitting = false;
       if (this.timerHandle) clearInterval(this.timerHandle);
       this.router.navigate(['/test-analysis', this.testKey]);
@@ -1427,7 +1428,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       }
       return {
         questionId: q.questionId,
-        sectionId: q.subject?.id || '',
+        sectionId: q.sectionId || q.subject?.id || '',
         answerRaw: this.formatAnswerForSubmit(q),
         isSkipped: this.isSkipped(q),
         timeTaken: timeMs,

@@ -20,6 +20,10 @@ import { SyncService } from '../../core/services/sync.service';
           This will remove all downloaded exams, assignments, and cached progress from this browser while keeping your login session active. Make sure any pending exam submissions are synced first.
         </p>
 
+        <div *ngIf="warningMessage" class="alert alert-warning py-2 small">
+          {{ warningMessage }}
+        </div>
+
         <div *ngIf="cleared" class="alert alert-success py-2 small">
           Local cache cleared successfully!
         </div>
@@ -42,8 +46,24 @@ export class ResetComponent {
 
   isClearing = false;
   cleared = false;
+  warningMessage = '';
 
   async clearCache(): Promise<void> {
+    this.warningMessage = '';
+    this.cleared = false;
+    await this.sync.refreshPendingCount();
+    const entries = await this.storage.getAllEntries();
+    const pendingCount = entries.filter(
+      (e) =>
+        e.key.startsWith('exam_') &&
+        !e.key.startsWith('exam_progress_') &&
+        !e.key.startsWith('exam_list_cache_') &&
+        e.value?.pendingSync === true
+    ).length;
+    if (pendingCount > 0) {
+      this.warningMessage = `Cannot clear cache while ${pendingCount} exam submission(s) are pending sync. Please reconnect and sync them first.`;
+      return;
+    }
     this.isClearing = true;
     await this.storage.clearAllExceptUser();
     await this.sync.refreshPendingCount();

@@ -2,12 +2,45 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>SugunaExamWeb</title>
+  <title>Zedsweven I Exam Portal</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Zedsweven I Exam Portal — Online Mock Exams and Assignments">
+  <meta name="theme-color" content="#121734">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <style>
+    .boot-splash {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: #f4f6f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+      color: #0f172a;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .boot-ring {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 3px solid #e2e8f0;
+      border-top-color: #121734;
+      animation: bootSpin 0.72s linear infinite;
+    }
+    @keyframes bootSpin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
 </head>
 <body>
-  <app-root></app-root>
+  <app-root>
+    <div class="boot-splash" role="status" aria-live="polite">
+      <div class="boot-ring" aria-hidden="true"></div>
+      <div>Loading Zedsweven I Exam Portal...</div>
+    </div>
+  </app-root>
 </body>
 </html>

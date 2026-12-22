@@ -1,21 +1,25 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './core/guards/auth.guard';
+import { authGuard, guestGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'login' },
+  { path: '', pathMatch: 'full', redirectTo: 'exams' },
   {
     path: 'login',
+    title: 'Sign In · Zedsweven I Exam Portal',
+    canActivate: [guestGuard],
     loadComponent: () =>
       import('./pages/login/login.component').then((m) => m.LoginComponent),
   },
   {
     path: 'exams',
+    title: 'Mock Exams · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/exams/exams.component').then((m) => m.ExamsComponent),
   },
   {
     path: 'home',
+    title: 'Assignments · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/assignments/assignments.component').then(
@@ -24,6 +28,7 @@ export const routes: Routes = [
   },
   {
     path: 'topic-assignments',
+    title: 'Topic Assignments · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/assignments/topic-assignments.component').then(
@@ -32,6 +37,7 @@ export const routes: Routes = [
   },
   {
     path: 'instructions/:testKey',
+    title: 'Exam Instructions · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/instructions/instructions.component').then(
@@ -40,6 +46,7 @@ export const routes: Routes = [
   },
   {
     path: 'test-player/:testKey',
+    title: 'Live Exam · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/test-player/test-player.component').then(
@@ -48,6 +55,7 @@ export const routes: Routes = [
   },
   {
     path: 'exam-analysis/:examId',
+    title: 'Exam Analysis · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/results/exam-analysis.component').then(
@@ -56,6 +64,7 @@ export const routes: Routes = [
   },
   {
     path: 'exam-result/:examId',
+    title: 'Result Dashboard · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/results/exam-result.component').then(
@@ -64,6 +73,7 @@ export const routes: Routes = [
   },
   {
     path: 'exam-question-review/:examId',
+    title: 'Solutions Review · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/results/exam-question-review.component').then(
@@ -72,6 +82,7 @@ export const routes: Routes = [
   },
   {
     path: 'absent-exam-questions/:examId',
+    title: 'Question Paper · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/results/absent-exam-questions.component').then(
@@ -80,6 +91,7 @@ export const routes: Routes = [
   },
   {
     path: 'test-analysis/:testKey',
+    title: 'Assignment Analysis · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/results/test-analysis.component').then(
@@ -88,12 +100,14 @@ export const routes: Routes = [
   },
   {
     path: 'usage',
+    title: 'Storage Usage · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/utility/usage.component').then((m) => m.UsageComponent),
   },
   {
     path: 'file-manager',
+    title: 'Offline Files · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/utility/file-manager.component').then(
@@ -102,9 +116,10 @@ export const routes: Routes = [
   },
   {
     path: 'reset',
+    title: 'Clear Cache · Zedsweven I Exam Portal',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/utility/reset.component').then((m) => m.ResetComponent),
   },
-  { path: '**', redirectTo: 'login' },
+  { path: '**', redirectTo: 'exams' },
 ];

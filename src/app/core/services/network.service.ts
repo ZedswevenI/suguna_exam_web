@@ -21,8 +21,7 @@ export class NetworkService {
   }
 
   /**
-   * Strict server reachability check before submitting an exam (mirrors
-   * NetworkService.canReachServer in suguna_exam_app). Any HTTP response
+   * Strict server reachability check before submitting an exam. Any HTTP response
    * from the API host counts as reachable; network/CORS/timeout failure returns false.
    */
   async canReachServer(timeoutMs = 6000): Promise<boolean> {
@@ -32,13 +31,14 @@ export class NetworkService {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      await fetch(environment.apiBaseUrl, {
-        method: 'GET',
-        mode: 'no-cors',
+      const resp = await fetch(`${environment.apiBaseUrl}/healthcheck`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
         cache: 'no-store',
         signal: controller.signal,
       });
-      return true;
+      return resp.ok;
     } catch {
       return false;
     } finally {

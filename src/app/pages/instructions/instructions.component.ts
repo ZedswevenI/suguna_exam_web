@@ -3,64 +3,109 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { StorageService } from '../../core/services/storage.service';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
+import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
 
 @Component({
   selector: 'app-instructions',
   standalone: true,
-  imports: [CommonModule, LatexHtmlComponent],
+  imports: [CommonModule, LatexHtmlComponent, PageLoaderComponent],
   template: `
-    <div class="min-vh-100 bg-light py-4 px-3">
-      <div class="container" style="max-width: 900px;">
-        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-          <div class="card-header text-white py-3 px-4" style="background: #4f46e5;">
-            <h5 class="mb-0 fw-bold">
-              <i class="fa-solid fa-circle-info me-2"></i>
-              {{ title || 'Exam Instructions' }}
-            </h5>
+    <div class="inst-page">
+      <header class="inst-header">
+        <div class="inst-container inst-header-inner">
+          <div>
+            <div class="inst-kicker">READ CAREFULLY BEFORE STARTING</div>
+            <h1 class="inst-title">{{ title || 'Exam Instructions' }}</h1>
           </div>
+          <button type="button" class="back-btn" (click)="onDecline()">
+            <i class="fa-solid fa-arrow-left"></i>
+            <span>Back</span>
+          </button>
+        </div>
+      </header>
 
-          <div class="card-body p-4">
-            <div *ngIf="isLoading" class="text-center py-5">
-              <div class="spinner-border text-primary"></div>
+      <main class="inst-container inst-main">
+        <app-page-loader *ngIf="isLoading" message="Preparing exam instructions..."></app-page-loader>
+
+        <div *ngIf="!isLoading" class="inst-card">
+          <!-- Meta Strip -->
+          <div class="inst-meta tabular-nums">
+            <div class="meta-cell">
+              <span class="meta-label">Assessment</span>
+              <strong>{{ examName }}</strong>
             </div>
-
-            <div *ngIf="!isLoading">
-              <div class="mb-3 p-3 bg-light rounded-3 d-flex flex-wrap gap-4 small">
-                <div><strong>Name:</strong> {{ examName }}</div>
-                <div *ngIf="duration"><strong>Duration:</strong> {{ duration }} mins</div>
-                <div *ngIf="totalQuestions"><strong>Questions:</strong> {{ totalQuestions }}</div>
-                <div *ngIf="totalMarks"><strong>Total Marks:</strong> {{ totalMarks }}</div>
-              </div>
-
-              <div *ngIf="contentHtml; else defaultInstr" class="border rounded-3 p-3 bg-white">
-                <app-latex-html [html]="contentHtml" [fontSize]="15"></app-latex-html>
-              </div>
-
-              <ng-template #defaultInstr>
-                <div class="border rounded-3 p-3 bg-white">
-                  <ul class="mb-0">
-                    <li>Read each question carefully before selecting your answer.</li>
-                    <li>Your answers and remaining time are automatically backed up locally.</li>
-                    <li>If your internet disconnects during the exam, you can continue answering; keep this tab open or resume from the Exams page once reconnected to submit.</li>
-                    <li>Click <strong>Submit Test</strong> only when you are ready to finish.</li>
-                  </ul>
-                </div>
-              </ng-template>
+            <div class="meta-cell" *ngIf="duration">
+              <span class="meta-label">Duration</span>
+              <strong>{{ duration }} min</strong>
+            </div>
+            <div class="meta-cell" *ngIf="totalQuestions">
+              <span class="meta-label">Questions</span>
+              <strong>{{ totalQuestions }}</strong>
+            </div>
+            <div class="meta-cell" *ngIf="totalMarks">
+              <span class="meta-label">Total Marks</span>
+              <strong>{{ totalMarks }}</strong>
             </div>
           </div>
 
-          <div class="card-footer bg-white border-top px-4 py-3 d-flex justify-content-between">
-            <button class="btn btn-outline-secondary" (click)="onDecline()">
-              <i class="fa-solid fa-arrow-left me-1"></i> Back
+          <div class="inst-body">
+            <div *ngIf="contentHtml; else defaultInstr" class="instr-html">
+              <app-latex-html [html]="contentHtml" [fontSize]="14.5"></app-latex-html>
+            </div>
+
+            <ng-template #defaultInstr>
+              <ul class="default-list">
+                <li>Read each question carefully before selecting your answer.</li>
+                <li>Your answers and remaining time are automatically saved locally every 5 seconds.</li>
+                <li>If your internet disconnects during the exam, continue answering normally. Your responses remain backed up until connection is restored.</li>
+                <li>Click <strong>Submit Test</strong> only when you are ready to finish.</li>
+              </ul>
+            </ng-template>
+          </div>
+
+          <div class="inst-foot">
+            <button type="button" class="ui-btn ui-btn--secondary" (click)="onDecline()">
+              <i class="fa-solid fa-arrow-left"></i>
+              <span>Go Back</span>
             </button>
-            <button class="btn btn-success px-4 fw-semibold" (click)="onAccept()">
-              I Agree & Start Test <i class="fa-solid fa-arrow-right ms-1"></i>
+            <button type="button" class="ui-btn ui-btn--primary" (click)="onAccept()">
+              <span>I Agree &amp; Start Test</span>
+              <i class="fa-solid fa-arrow-right"></i>
             </button>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   `,
+  styles: [`
+    :host { display: block; }
+    .inst-page { min-height: 100vh; background: #f4f6f9; display: flex; flex-direction: column; }
+    .inst-container { width: 100%; max-width: 920px; margin: 0 auto; padding: 0 20px; }
+
+    .inst-header { background: #121734; color: #fff; padding: 18px 0; border-bottom: 1px solid #202a52; }
+    .inst-header-inner { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .inst-kicker { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: #f5c400; margin-bottom: 2px; }
+    .inst-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+    .back-btn { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.22); background: transparent; color: #f1f5f9; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .back-btn:hover { background: rgba(255,255,255,0.1); }
+
+    .inst-main { padding-top: 24px; padding-bottom: 44px; flex: 1; }
+    .inst-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+
+    .inst-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; padding: 16px 22px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+    .meta-cell { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #0f172a; }
+    .meta-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; }
+
+    .inst-body { padding: 22px; color: #1e293b; line-height: 1.65; }
+    .default-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+
+    .inst-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 16px 22px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+    .ui-btn { height: 42px; padding: 0 20px; border-radius: 8px; border: 1px solid transparent; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+    .ui-btn--primary { background: #121734; color: #fff; }
+    .ui-btn--primary:hover { background: #1f2752; }
+    .ui-btn--secondary { background: #fff; border-color: #cbd5e1; color: #334155; }
+    .ui-btn--secondary:hover { background: #f1f5f9; }
+  `],
 })
 export class InstructionsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -79,16 +124,18 @@ export class InstructionsComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     this.testKey = this.route.snapshot.paramMap.get('testKey') || '';
     const data = await this.storage.read(this.testKey);
-    if (data) {
-      this.examName = data.examName || data.data?.testName || 'Test';
-      this.duration = Number(data.duration || data.data?.duration || 0);
-      this.totalQuestions = Number(data.totalQuestions || data.data?.questions?.length || 0);
-      this.totalMarks = Number(data.totalMarks || 0);
-      const instr = data.instructions || data.data?.instructions;
-      if (instr && typeof instr === 'object') {
-        this.title = instr.title || '';
-        this.contentHtml = instr.contentHtml || '';
-      }
+    if (!data) {
+      this.onDecline();
+      return;
+    }
+    this.examName = data.examName || data.data?.testName || 'Test';
+    this.duration = Number(data.duration || data.data?.duration || 0);
+    this.totalQuestions = Number(data.totalQuestions || data.data?.questions?.length || 0);
+    this.totalMarks = Number(data.totalMarks || 0);
+    const instr = data.instructions || data.data?.instructions;
+    if (instr && typeof instr === 'object') {
+      this.title = instr.title || '';
+      this.contentHtml = instr.contentHtml || '';
     }
     this.isLoading = false;
   }
@@ -103,7 +150,7 @@ export class InstructionsComponent implements OnInit {
           await el.webkitRequestFullscreen();
         }
       } catch {
-        // Test player will show a fullscreen lock prompt if browser blocked it
+        // Test player will prompt fullscreen if browser blocked it
       }
     }
     this.router.navigate(['/test-player', this.testKey]);

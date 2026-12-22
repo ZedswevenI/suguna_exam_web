@@ -12,6 +12,8 @@ import { SyncService } from '../../core/services/sync.service';
 import { CachedExamEntry, ExamModel } from '../../core/models/exam.models';
 import { environment } from '../../../environments/environment';
 
+type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
+
 @Component({
   selector: 'app-exams',
   standalone: true,
@@ -19,180 +21,1079 @@ import { environment } from '../../../environments/environment';
   template: `
     <app-shell title="Mock Exams">
       <!-- Offline / Cached list banner -->
-      <div *ngIf="isShowingCachedList" class="alert alert-warning d-flex align-items-center gap-2 mb-3">
+      <div *ngIf="isShowingCachedList" class="notice-banner notice-banner--amber mb-3">
         <i class="fa-solid fa-wifi-slash"></i>
-        <span>Showing your last synced exam list. Downloaded exams can still be taken offline.</span>
+        <span>Showing your last synced exam list. Downloaded exams remain available offline.</span>
       </div>
 
-      <!-- Resume active exam banner -->
-      <div *ngIf="activeExam" class="alert alert-primary d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 shadow-sm">
-        <div>
-          <div class="fw-bold">
-            <i class="fa-solid fa-clock-rotate-left me-2"></i>
-            Exam In Progress: {{ activeExam.examName }} ({{ activeExam.examCode }})
-          </div>
-          <div class="small text-muted">
-            Your answers and timer are backed up locally. You can resume right where you left off.
+      <!-- Active exam resume banner -->
+      <div *ngIf="activeExam" class="resume-banner mb-4">
+        <div class="resume-info">
+          <span class="resume-kicker">
+            <span class="pulse-dot"></span>
+            EXAM IN PROGRESS
+          </span>
+          <div class="resume-title">{{ activeExam.examName }}</div>
+          <div class="resume-sub">
+            <span class="mono-code">{{ activeExam.examCode }}</span>
+            <span>Answers and timer are saved locally.</span>
           </div>
         </div>
-        <button class="btn btn-primary fw-semibold" (click)="resumeExam(activeExam.examId)">
-          <i class="fa-solid fa-play me-1"></i> Resume Exam
+        <button class="resume-cta" (click)="resumeExam(activeExam.examId)">
+          <span>Resume Exam</span>
+          <i class="fa-solid fa-arrow-right"></i>
         </button>
       </div>
 
-      <!-- Header bar -->
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div>
-          <h5 class="fw-bold mb-0">Available Exams</h5>
-          <small class="text-muted">Download an exam before starting so it remains available even if internet drops.</small>
+      <!-- Toolbar: Filter Tabs, Search & Refresh -->
+      <div class="toolbar mb-3">
+        <div class="tabs-bar" role="tablist" aria-label="Filter exams">
+          <button
+            type="button"
+            class="tab-btn"
+            [class.active]="activeTab === 'all'"
+            (click)="activeTab = 'all'"
+          >
+            All <span class="tab-count tabular-nums">{{ exams.length }}</span>
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            [class.active]="activeTab === 'open'"
+            (click)="activeTab = 'open'"
+          >
+            Open <span class="tab-count tabular-nums">{{ openCount }}</span>
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            [class.active]="activeTab === 'attempted'"
+            (click)="activeTab = 'attempted'"
+          >
+            Attempted <span class="tab-count tabular-nums">{{ attemptedCount }}</span>
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            [class.active]="activeTab === 'published'"
+            (click)="activeTab = 'published'"
+          >
+            Results <span class="tab-count tabular-nums">{{ publishedCount }}</span>
+          </button>
         </div>
-        <button class="btn btn-outline-primary btn-sm" (click)="fetchExams()" [disabled]="isLoading">
-          <i class="fa-solid fa-arrows-rotate me-1" [class.fa-spin]="isLoading"></i> Refresh
-        </button>
+
+        <div class="toolbar-actions">
+          <div class="search-wrap" *ngIf="exams.length > 0">
+            <i class="fa-solid fa-magnifying-glass search-icon"></i>
+            <input
+              type="text"
+              class="search-input"
+              [(ngModel)]="searchQuery"
+              placeholder="Search exam or code..."
+              aria-label="Search exams"
+            />
+            <button
+              *ngIf="searchQuery"
+              type="button"
+              class="search-clear"
+              (click)="searchQuery = ''"
+              aria-label="Clear search"
+            >
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <button class="refresh-btn" (click)="fetchExams()" [disabled]="isLoading">
+            <i class="fa-solid fa-arrows-rotate" [class.fa-spin]="isLoading"></i>
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       <!-- Error -->
-      <div *ngIf="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>
-
-      <!-- Loading -->
-      <div *ngIf="isLoading && exams.length === 0" class="text-center py-5">
-        <div class="spinner-border text-primary"></div>
-        <div class="mt-2 text-muted">Loading exams...</div>
+      <div *ngIf="errorMessage" class="notice-banner notice-banner--red mb-3">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span>{{ errorMessage }}</span>
       </div>
 
-      <!-- Empty -->
-      <div *ngIf="!isLoading && exams.length === 0 && !errorMessage" class="card border-0 shadow-sm p-5 text-center">
-        <i class="fa-regular fa-folder-open fa-3x text-muted mb-3"></i>
-        <h6 class="fw-semibold">No exams available</h6>
-        <p class="text-muted small mb-0">Check back later or tap Refresh.</p>
-      </div>
-
-      <!-- Exam cards -->
-      <div class="row g-3">
-        <div class="col-12 col-md-6 col-xl-4" *ngFor="let exam of exams">
-          <div class="card h-100 border-0 shadow-sm rounded-3">
-            <div class="card-body d-flex flex-column">
-              <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                <span class="badge bg-light text-dark border">{{ exam.examCode }}</span>
-                <span class="badge" [ngClass]="statusBadgeClass(exam)">
-                  {{ getDisplayStatus(exam) }}
-                </span>
-              </div>
-
-              <h6 class="fw-bold mb-1">{{ exam.examName }}</h6>
-              <p class="text-muted small mb-3" *ngIf="exam.description">{{ exam.description }}</p>
-
-              <div class="row g-2 small text-muted mb-3 mt-auto">
-                <div class="col-6">
-                  <i class="fa-regular fa-clock me-1"></i> {{ exam.duration }} mins
-                </div>
-                <div class="col-6">
-                  <i class="fa-solid fa-list-ol me-1"></i> {{ exam.totalQuestions }} Qs
-                </div>
-                <div class="col-6">
-                  <i class="fa-solid fa-star me-1"></i> {{ exam.totalMarks }} Marks
-                </div>
-                <div class="col-6" *ngIf="downloadedIds.has(exam.examId)">
-                  <span class="text-success fw-semibold">
-                    <i class="fa-solid fa-circle-check me-1"></i> Cached
-                  </span>
-                </div>
-              </div>
-
-              <div class="small text-muted mb-3 border-top pt-2">
-                <div>Start: {{ exam.startTime | date:'dd MMM yyyy, hh:mm a' }}</div>
-                <div>End: {{ exam.endTime | date:'dd MMM yyyy, hh:mm a' }}</div>
-              </div>
-
-              <!-- Actions -->
-              <div class="d-flex gap-2">
-                <button
-                  *ngIf="downloadedIds.has(exam.examId) && !isCompletedCached(exam.examId)"
-                  class="btn btn-success btn-sm flex-grow-1 fw-semibold"
-                  (click)="resumeExam(exam.examId)"
-                >
-                  <i class="fa-solid fa-play me-1"></i> Continue Exam
-                </button>
-
-                <button
-                  *ngIf="!downloadedIds.has(exam.examId) && exam.canAttempt && !exam.isAttempted"
-                  class="btn btn-primary btn-sm flex-grow-1 fw-semibold"
-                  style="background: #4f46e5; border-color: #4f46e5;"
-                  [disabled]="downloadingExamId === exam.examId"
-                  (click)="openPasswordModal(exam)"
-                >
-                  <span *ngIf="downloadingExamId === exam.examId" class="spinner-border spinner-border-sm me-1"></span>
-                  <i *ngIf="downloadingExamId !== exam.examId" class="fa-solid fa-download me-1"></i>
-                  {{ downloadingExamId === exam.examId ? 'Downloading...' : 'Start / Download' }}
-                </button>
-
-                <button
-                  *ngIf="exam.isAttempted && !exam.isResultVisible"
-                  class="btn btn-outline-primary btn-sm flex-grow-1"
-                  (click)="openAnalysis(exam)"
-                >
-                  <i class="fa-solid fa-chart-pie me-1"></i> View Analysis
-                </button>
-
-                <button
-                  *ngIf="exam.isResultVisible"
-                  class="btn btn-primary btn-sm flex-grow-1"
-                  (click)="openResult(exam)"
-                >
-                  <i class="fa-solid fa-square-poll-vertical me-1"></i> View Result
-                </button>
-
-                <button
-                  *ngIf="!exam.isAttempted && !exam.canAttempt && isWindowClosed(exam)"
-                  class="btn btn-outline-secondary btn-sm flex-grow-1"
-                  (click)="openAbsentQuestions(exam)"
-                >
-                  <i class="fa-regular fa-file-lines me-1"></i> Question Paper
-                </button>
-              </div>
-            </div>
-          </div>
+      <!-- Loading skeletons -->
+      <div *ngIf="isLoading && exams.length === 0" class="exams-grid">
+        <div class="skeleton-card" *ngFor="let i of [1, 2, 3, 4, 5, 6]">
+          <div class="skel-line skel-short"></div>
+          <div class="skel-line skel-title"></div>
+          <div class="skel-line skel-mid"></div>
+          <div class="skel-line skel-box"></div>
+          <div class="skel-line skel-btn"></div>
         </div>
       </div>
 
-      <!-- Password Modal -->
-      <div *ngIf="passwordModalExam" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 shadow rounded-4">
-            <div class="modal-header border-0">
-              <h5 class="modal-title fw-bold">Enter Exam Password</h5>
-              <button type="button" class="btn-close" (click)="closePasswordModal()"></button>
+      <!-- Empty state -->
+      <div *ngIf="!isLoading && exams.length === 0 && !errorMessage" class="empty-state">
+        <div class="empty-icon">
+          <i class="fa-regular fa-folder-open"></i>
+        </div>
+        <h3>No exams assigned yet</h3>
+        <p>When your center publishes a mock test for your batch, it will appear here.</p>
+        <button class="refresh-btn" (click)="fetchExams()">
+          <i class="fa-solid fa-arrows-rotate"></i>
+          <span>Check again</span>
+        </button>
+      </div>
+
+      <!-- No filter match -->
+      <div *ngIf="!isLoading && exams.length > 0 && filteredExams.length === 0" class="empty-state empty-state--compact">
+        <h3>No matching exams</h3>
+        <p>Try switching filter tabs or clearing your search query.</p>
+        <button class="refresh-btn" (click)="activeTab = 'all'; searchQuery = ''">
+          <span>Show all exams</span>
+        </button>
+      </div>
+
+      <!-- Exam Cards Grid -->
+      <div class="exams-grid" *ngIf="filteredExams.length > 0">
+        <article
+          class="ex-card"
+          [ngClass]="'ex-card--' + getStatusKey(exam)"
+          *ngFor="let exam of filteredExams; trackBy: trackByExamId"
+        >
+          <div class="ex-accent" aria-hidden="true"></div>
+
+          <div class="ex-body">
+            <!-- Code & Status -->
+            <div class="ex-head">
+              <span class="ex-code mono-code">{{ exam.examCode }}</span>
+              <span class="status-badge" [ngClass]="'status-badge--' + getStatusKey(exam)">
+                <span class="status-badge-dot"></span>
+                {{ getDisplayStatus(exam) }}
+              </span>
             </div>
-            <form (ngSubmit)="confirmDownload()">
-              <div class="modal-body">
-                <p class="small text-muted mb-3">
-                  Exam: <strong>{{ passwordModalExam.examName }}</strong> ({{ passwordModalExam.examCode }})
-                </p>
-                <input
-                  type="password"
-                  class="form-control form-control-lg"
-                  [(ngModel)]="examPassword"
-                  name="examPassword"
-                  placeholder="Enter exam password"
-                  autofocus
-                />
-                <div *ngIf="downloadError" class="alert alert-danger py-2 small mt-3 mb-0">
-                  {{ downloadError }}
+
+            <!-- Title & Non-Duplicate Description -->
+            <h2 class="ex-title">{{ exam.examName }}</h2>
+            <p class="ex-desc" *ngIf="showDescription(exam)">{{ exam.description }}</p>
+
+            <!-- Metrics row -->
+            <div class="ex-metrics tabular-nums">
+              <div class="metric-item">
+                <i class="fa-regular fa-clock"></i>
+                <span><strong>{{ exam.duration }}</strong> min</span>
+              </div>
+              <span class="metric-sep" aria-hidden="true"></span>
+              <div class="metric-item">
+                <i class="fa-solid fa-list-ol"></i>
+                <span><strong>{{ exam.totalQuestions }}</strong> Qs</span>
+              </div>
+              <span class="metric-sep" aria-hidden="true"></span>
+              <div class="metric-item">
+                <i class="fa-regular fa-star"></i>
+                <span><strong>{{ exam.totalMarks }}</strong> Marks</span>
+              </div>
+            </div>
+
+            <div class="cached-tag" *ngIf="downloadedIds.has(exam.examId)">
+              <i class="fa-solid fa-circle-check"></i>
+              <span>Downloaded for offline access</span>
+            </div>
+
+            <!-- Schedule box -->
+            <div class="ex-schedule tabular-nums">
+              <div class="sched-col">
+                <span class="sched-label">Opens</span>
+                <span class="sched-val">{{ exam.startTime | date:'dd MMM, hh:mm a' }}</span>
+              </div>
+              <div class="sched-divider" aria-hidden="true"></div>
+              <div class="sched-col">
+                <span class="sched-label">Closes</span>
+                <span class="sched-val">{{ exam.endTime | date:'dd MMM, hh:mm a' }}</span>
+              </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="ex-actions">
+              <button
+                *ngIf="downloadedIds.has(exam.examId) && !isCompletedCached(exam.examId)"
+                class="act-btn act-btn--emerald"
+                (click)="resumeExam(exam.examId)"
+              >
+                <i class="fa-solid fa-play"></i>
+                <span>Continue Exam</span>
+              </button>
+
+              <button
+                *ngIf="!downloadedIds.has(exam.examId) && exam.canAttempt && !exam.isAttempted"
+                class="act-btn act-btn--primary"
+                [disabled]="downloadingExamId === exam.examId"
+                (click)="openPasswordModal(exam)"
+              >
+                <span *ngIf="downloadingExamId === exam.examId" class="spinner-border spinner-border-sm"></span>
+                <i *ngIf="downloadingExamId !== exam.examId" class="fa-solid fa-download"></i>
+                <span>{{ downloadingExamId === exam.examId ? 'Downloading...' : 'Start Exam' }}</span>
+              </button>
+
+              <button
+                *ngIf="exam.isAttempted && !exam.isResultVisible"
+                class="act-btn act-btn--secondary"
+                (click)="openAnalysis(exam)"
+              >
+                <i class="fa-solid fa-chart-pie"></i>
+                <span>View Analysis</span>
+              </button>
+
+              <button
+                *ngIf="exam.isResultVisible"
+                class="act-btn act-btn--primary"
+                (click)="openResult(exam)"
+              >
+                <i class="fa-solid fa-chart-column"></i>
+                <span>View Result</span>
+              </button>
+
+              <button
+                *ngIf="!exam.isAttempted && !exam.canAttempt && isWindowClosed(exam)"
+                class="act-btn act-btn--secondary"
+                (click)="openAbsentQuestions(exam)"
+              >
+                <i class="fa-regular fa-file-lines"></i>
+                <span>Question Paper</span>
+              </button>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Password Modal -->
+      <div
+        *ngIf="passwordModalExam"
+        class="pw-backdrop"
+        (click)="onBackdropClick($event)"
+      >
+        <div class="pw-modal" role="dialog" aria-modal="true" aria-labelledby="pwModalTitle">
+          <div class="pw-head">
+            <div>
+              <div class="pw-kicker mono-code">{{ passwordModalExam.examCode }}</div>
+              <h3 id="pwModalTitle" class="pw-title">Enter Exam Password</h3>
+            </div>
+            <button
+              type="button"
+              class="pw-close"
+              (click)="closePasswordModal()"
+              aria-label="Close modal"
+            >
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <form (ngSubmit)="confirmDownload()" novalidate>
+            <div class="pw-body">
+              <div class="pw-exam-summary">
+                <div class="pw-exam-name">{{ passwordModalExam.examName }}</div>
+                <div class="pw-exam-meta tabular-nums">
+                  <span>{{ passwordModalExam.duration }} min</span>
+                  <span>&middot;</span>
+                  <span>{{ passwordModalExam.totalQuestions }} Qs</span>
+                  <span>&middot;</span>
+                  <span>{{ passwordModalExam.totalMarks }} Marks</span>
                 </div>
               </div>
-              <div class="modal-footer border-0">
-                <button type="button" class="btn btn-light" (click)="closePasswordModal()">Cancel</button>
-                <button type="submit" class="btn btn-primary" [disabled]="!!downloadingExamId">
-                  <span *ngIf="downloadingExamId" class="spinner-border spinner-border-sm me-1"></span>
-                  Download & Start
+
+              <label for="examPasswordInput" class="pw-label">Access Password</label>
+              <div class="pw-input-wrap" [class.pw-input-wrap--error]="!!downloadError">
+                <i class="fa-solid fa-lock pw-lock-icon"></i>
+                <input
+                  id="examPasswordInput"
+                  [type]="showPassword ? 'text' : 'password'"
+                  class="pw-input"
+                  [(ngModel)]="examPassword"
+                  name="examPassword"
+                  placeholder="Enter password from invigilator"
+                  autocomplete="off"
+                  autofocus
+                  [disabled]="!!downloadingExamId"
+                />
+                <button
+                  type="button"
+                  class="pw-eye"
+                  (click)="showPassword = !showPassword"
+                  [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
+                >
+                  <i class="fa-regular" [ngClass]="showPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
                 </button>
               </div>
-            </form>
-          </div>
+
+              <div *ngIf="downloadError" class="notice-banner notice-banner--red mt-3">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                <span>{{ downloadError }}</span>
+              </div>
+            </div>
+
+            <div class="pw-foot">
+              <button
+                type="button"
+                class="act-btn act-btn--secondary"
+                (click)="closePasswordModal()"
+                [disabled]="!!downloadingExamId"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                class="act-btn act-btn--primary"
+                [disabled]="!!downloadingExamId"
+              >
+                <span *ngIf="downloadingExamId" class="spinner-border spinner-border-sm"></span>
+                <span>{{ downloadingExamId ? 'Downloading...' : 'Download & Start' }}</span>
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     </app-shell>
   `,
+  styles: [`
+    /* ── Banners ──────────────────────────────────────────────────────────── */
+    .notice-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      line-height: 1.45;
+      border: 1px solid transparent;
+    }
+
+    .notice-banner i {
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .notice-banner--amber {
+      background-color: #fffbeb;
+      border-color: #fde68a;
+      color: #92400e;
+    }
+
+    .notice-banner--red {
+      background-color: #fef2f2;
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+
+    .resume-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background-color: #121734;
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 18px 22px;
+      border: 1px solid #232c58;
+    }
+
+    .resume-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: #f5c400;
+      margin-bottom: 4px;
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: #f5c400;
+      display: inline-block;
+    }
+
+    .resume-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .resume-sub {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12.5px;
+      color: #b8c2e0;
+      margin-top: 3px;
+    }
+
+    .resume-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background-color: #f5c400;
+      color: #121734;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease;
+    }
+
+    .resume-cta:hover {
+      background-color: #eab308;
+    }
+
+    /* ── Toolbar ──────────────────────────────────────────────────────────── */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .tabs-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      background-color: #e9edf3;
+      padding: 3px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 0;
+      background: transparent;
+      color: #475569;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      color: #0f172a;
+    }
+
+    .tab-btn.active {
+      background-color: #ffffff;
+      color: #121734;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .tab-count {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background-color: #dde3ec;
+      color: #475569;
+    }
+
+    .tab-btn.active .tab-count {
+      background-color: #121734;
+      color: #ffffff;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      background-color: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      height: 36px;
+      padding: 0 10px;
+      min-width: 220px;
+    }
+
+    .search-wrap:focus-within {
+      border-color: #121734;
+      box-shadow: 0 0 0 2px rgba(18, 23, 52, 0.09);
+    }
+
+    .search-icon {
+      color: #94a3b8;
+      font-size: 12.5px;
+      margin-right: 8px;
+    }
+
+    .search-input {
+      border: 0;
+      outline: none;
+      background: transparent;
+      font-size: 13px;
+      color: #0f172a;
+      width: 100%;
+    }
+
+    .search-clear {
+      border: 0;
+      background: transparent;
+      color: #94a3b8;
+      padding: 2px 4px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .refresh-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background-color: #ffffff;
+      color: #1e293b;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .refresh-btn:hover:not(:disabled) {
+      border-color: #94a3b8;
+      background-color: #f8fafc;
+    }
+
+    .refresh-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    /* ── Exams Grid & Cards ───────────────────────────────────────────────── */
+    .exams-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 6px;
+    }
+
+    .ex-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background-color: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      overflow: hidden;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+    }
+
+    .ex-card:hover {
+      border-color: #cbd5e1;
+      box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.14);
+      transform: translateY(-2px);
+    }
+
+    .ex-accent {
+      height: 3px;
+      width: 100%;
+      background-color: #cbd5e1;
+    }
+
+    .ex-card--live .ex-accent { background-color: #dc2626; }
+    .ex-card--open .ex-accent { background-color: #1e1d72; }
+    .ex-card--attempted .ex-accent { background-color: #d97706; }
+    .ex-card--published .ex-accent { background-color: #059669; }
+
+    .ex-body {
+      padding: 18px 20px 18px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+
+    .ex-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .ex-code {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #475569;
+      background-color: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      padding: 2px 8px;
+      border-radius: 5px;
+      letter-spacing: 0.02em;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      text-transform: capitalize;
+      white-space: nowrap;
+    }
+
+    .status-badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    .status-badge--published {
+      background-color: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+    }
+    .status-badge--published .status-badge-dot { background-color: #059669; }
+
+    .status-badge--live {
+      background-color: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+    }
+    .status-badge--live .status-badge-dot { background-color: #dc2626; }
+
+    .status-badge--open {
+      background-color: #eef2ff;
+      color: #1e1d72;
+      border: 1px solid #c7d2fe;
+    }
+    .status-badge--open .status-badge-dot { background-color: #1e1d72; }
+
+    .status-badge--attempted {
+      background-color: #fffbeb;
+      color: #b45309;
+      border: 1px solid #fde68a;
+    }
+    .status-badge--attempted .status-badge-dot { background-color: #d97706; }
+
+    .status-badge--closed {
+      background-color: #f1f5f9;
+      color: #475569;
+      border: 1px solid #e2e8f0;
+    }
+    .status-badge--closed .status-badge-dot { background-color: #64748b; }
+
+    .ex-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: #0f172a;
+      line-height: 1.38;
+      margin: 0 0 6px;
+    }
+
+    .ex-desc {
+      font-size: 12.5px;
+      color: #64748b;
+      line-height: 1.45;
+      margin: 0 0 12px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .ex-metrics {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12.5px;
+      color: #475569;
+      margin-top: auto;
+      padding-top: 12px;
+      margin-bottom: 12px;
+    }
+
+    .metric-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .metric-item i {
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    .metric-item strong {
+      color: #0f172a;
+      font-weight: 700;
+    }
+
+    .metric-sep {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background-color: #cbd5e1;
+    }
+
+    .cached-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #047857;
+      margin-bottom: 12px;
+    }
+
+    .ex-schedule {
+      display: grid;
+      grid-template-columns: 1fr 1px 1fr;
+      align-items: center;
+      gap: 12px;
+      background-color: #f8fafc;
+      border: 1px solid #e9eef5;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+    }
+
+    .sched-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .sched-divider {
+      width: 1px;
+      height: 26px;
+      background-color: #e2e8f0;
+    }
+
+    .sched-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+    }
+
+    .sched-val {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Action buttons */
+    .ex-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .act-btn {
+      flex: 1;
+      min-width: 0;
+      height: 38px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 12.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      padding: 0 12px;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .act-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .act-btn--primary {
+      background-color: #121734;
+      border-color: #121734;
+      color: #ffffff;
+    }
+
+    .act-btn--primary:hover:not(:disabled) {
+      background-color: #1f2752;
+      border-color: #1f2752;
+    }
+
+    .act-btn--emerald {
+      background-color: #059669;
+      border-color: #059669;
+      color: #ffffff;
+    }
+
+    .act-btn--emerald:hover:not(:disabled) {
+      background-color: #047857;
+      border-color: #047857;
+    }
+
+    .act-btn--secondary {
+      background-color: #ffffff;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+
+    .act-btn--secondary:hover:not(:disabled) {
+      background-color: #f8fafc;
+      border-color: #94a3b8;
+      color: #0f172a;
+    }
+
+    /* ── Empty & Skeleton States ──────────────────────────────────────────── */
+    .empty-state {
+      background-color: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 56px 24px;
+      text-align: center;
+    }
+
+    .empty-state--compact {
+      padding: 40px 24px;
+    }
+
+    .empty-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      background-color: #f1f5f9;
+      color: #64748b;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      margin-bottom: 14px;
+    }
+
+    .empty-state h3 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0 0 6px;
+    }
+
+    .empty-state p {
+      font-size: 13.5px;
+      color: #64748b;
+      margin: 0 0 18px;
+    }
+
+    .skeleton-card {
+      background-color: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .skel-line {
+      border-radius: 6px;
+      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+      background-size: 200% 100%;
+      animation: skelPulse 1.4s ease-in-out infinite;
+    }
+
+    .skel-short { width: 32%; height: 20px; }
+    .skel-title { width: 82%; height: 18px; }
+    .skel-mid { width: 65%; height: 14px; }
+    .skel-box { width: 100%; height: 48px; }
+    .skel-btn { width: 100%; height: 38px; }
+
+    @keyframes skelPulse {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ── Password Modal ───────────────────────────────────────────────────── */
+    .pw-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(15, 23, 42, 0.58);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1060;
+    }
+
+    .pw-modal {
+      width: 100%;
+      max-width: 440px;
+      background-color: #ffffff;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28);
+    }
+
+    .pw-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 20px 22px 14px;
+      border-bottom: 1px solid #eef2f6;
+    }
+
+    .pw-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+      margin-bottom: 2px;
+    }
+
+    .pw-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0;
+    }
+
+    .pw-close {
+      border: 0;
+      background: #f1f5f9;
+      color: #475569;
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .pw-close:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+
+    .pw-body {
+      padding: 18px 22px;
+    }
+
+    .pw-exam-summary {
+      background-color: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+    }
+
+    .pw-exam-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .pw-exam-meta {
+      display: flex;
+      gap: 6px;
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 3px;
+    }
+
+    .pw-label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #1e293b;
+      margin-bottom: 6px;
+    }
+
+    .pw-input-wrap {
+      display: flex;
+      align-items: center;
+      height: 46px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0 12px;
+      background-color: #ffffff;
+    }
+
+    .pw-input-wrap:focus-within {
+      border-color: #121734;
+      box-shadow: 0 0 0 3px rgba(18, 23, 52, 0.1);
+    }
+
+    .pw-input-wrap--error {
+      border-color: #dc2626;
+    }
+
+    .pw-lock-icon {
+      color: #64748b;
+      font-size: 14px;
+      margin-right: 10px;
+    }
+
+    .pw-input {
+      flex: 1;
+      border: 0;
+      outline: none;
+      background: transparent;
+      font-size: 14.5px;
+      color: #0f172a;
+    }
+
+    .pw-eye {
+      border: 0;
+      background: transparent;
+      color: #64748b;
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    .pw-foot {
+      display: flex;
+      gap: 10px;
+      padding: 14px 22px 20px;
+      border-top: 1px solid #eef2f6;
+      background-color: #f8fafc;
+    }
+
+    /* ── Responsive ───────────────────────────────────────────────────────── */
+    @media (max-width: 1199.98px) {
+      .exams-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 767.98px) {
+      .exams-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .toolbar-actions,
+      .search-wrap {
+        width: 100%;
+      }
+    }
+  `],
 })
 export class ExamsComponent implements OnInit {
   private readonly api = inject(ApiService);
@@ -208,12 +1109,16 @@ export class ExamsComponent implements OnInit {
   isShowingCachedList = false;
   errorMessage = '';
 
+  activeTab: ExamFilterTab = 'all';
+  searchQuery = '';
+
   downloadedIds = new Set<string>();
   completedIds = new Set<string>();
   activeExam: CachedExamEntry | null = null;
 
   passwordModalExam: ExamModel | null = null;
   examPassword = '';
+  showPassword = false;
   downloadingExamId = '';
   downloadError = '';
 
@@ -221,6 +1126,68 @@ export class ExamsComponent implements OnInit {
     await this.sync.syncPendingExamSubmissions();
     await this.refreshLocalState();
     await this.fetchExams();
+  }
+
+  get openCount(): number {
+    return this.exams.filter((e) => e.canAttempt && !e.isAttempted).length;
+  }
+
+  get attemptedCount(): number {
+    return this.exams.filter((e) => !!e.isAttempted).length;
+  }
+
+  get publishedCount(): number {
+    return this.exams.filter((e) => !!e.isResultVisible).length;
+  }
+
+  get filteredExams(): ExamModel[] {
+    const q = this.searchQuery.trim().toLowerCase();
+    const list = this.exams.filter((e) => {
+      if (this.activeTab === 'open' && !(e.canAttempt && !e.isAttempted)) return false;
+      if (this.activeTab === 'attempted' && !e.isAttempted) return false;
+      if (this.activeTab === 'published' && !e.isResultVisible) return false;
+      if (!q) return true;
+      return (
+        String(e.examName || '').toLowerCase().includes(q) ||
+        String(e.examCode || '').toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      const pa = this.getSortPriority(a);
+      const pb = this.getSortPriority(b);
+      if (pa !== pb) return pa - pb;
+      const ta = Number(a.startTime || 0);
+      const tb = Number(b.startTime || 0);
+      // Upcoming / open exams: soonest first; past / completed / results: newest first
+      return pa <= 3 ? ta - tb : tb - ta;
+    });
+  }
+
+  private getSortPriority(exam: ExamModel): number {
+    if (this.downloadedIds.has(exam.examId) && !this.isCompletedCached(exam.examId)) return 0;
+    if (exam.isLive && exam.canAttempt && !exam.isAttempted) return 1;
+    if (exam.canAttempt && !exam.isAttempted) return 2;
+    if (!exam.isAttempted && exam.startTime && exam.startTime > Date.now()) return 3;
+    if (exam.isAttempted && !exam.isResultVisible) return 4;
+    return 5;
+  }
+
+  trackByExamId(_index: number, exam: ExamModel): string {
+    return exam.examId;
+  }
+
+  showDescription(exam: ExamModel): boolean {
+    const desc = String(exam.description || '').trim();
+    if (!desc) return false;
+    return desc.toLowerCase() !== String(exam.examName || '').trim().toLowerCase();
+  }
+
+  getStatusKey(exam: ExamModel): 'published' | 'live' | 'open' | 'attempted' | 'closed' {
+    if (exam.isResultVisible) return 'published';
+    if (exam.isLive && exam.canAttempt) return 'live';
+    if (exam.canAttempt) return 'open';
+    if (exam.isAttempted) return 'attempted';
+    return 'closed';
   }
 
   private async refreshLocalState(): Promise<void> {
@@ -298,14 +1265,6 @@ export class ExamsComponent implements OnInit {
     return (exam.status || '').replace(/_/g, ' ');
   }
 
-  statusBadgeClass(exam: ExamModel): string {
-    if (exam.isResultVisible) return 'bg-info-subtle text-info';
-    if (exam.isLive && exam.canAttempt) return 'bg-danger text-white';
-    if (exam.canAttempt) return 'bg-success-subtle text-success';
-    if (exam.isAttempted) return 'bg-primary-subtle text-primary';
-    return 'bg-secondary-subtle text-secondary';
-  }
-
   isWindowClosed(exam: ExamModel): boolean {
     return !!exam.endTime && Date.now() > exam.endTime;
   }
@@ -313,7 +1272,14 @@ export class ExamsComponent implements OnInit {
   openPasswordModal(exam: ExamModel): void {
     this.passwordModalExam = exam;
     this.examPassword = '';
+    this.showPassword = false;
     this.downloadError = '';
+  }
+
+  onBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.closePasswordModal();
+    }
   }
 
   closePasswordModal(): void {
@@ -422,7 +1388,6 @@ export class ExamsComponent implements OnInit {
     this.storage.setActiveExamId(examId);
     const progress = await this.storage.read(`exam_progress_${examId}`);
     if (progress) {
-      // Student already accepted instructions & started; resume directly in test player
       this.session.currentTestId = `exam_${examId}`;
       this.session.isNewTest = false;
       this.session.isRetest = false;
