@@ -408,6 +408,17 @@ export class ExamsComponent implements OnInit {
   }
 
   async resumeExam(examId: string): Promise<void> {
+    const cached = await this.storage.read<CachedExamEntry>(`exam_${examId}`);
+    if (cached && this.network.isOnline) {
+      const rawJson = JSON.stringify(cached.questions || []);
+      if (rawJson.includes('src=\\"http') || rawJson.includes("src='http") || rawJson.includes('src="http')) {
+        const imgRes = await this.parser.processQuestionsImages(cached.questions || [], true);
+        if (imgRes.failedUrls.length === 0) {
+          cached.questions = imgRes.questions;
+          await this.storage.save(`exam_${examId}`, cached);
+        }
+      }
+    }
     this.storage.setActiveExamId(examId);
     const progress = await this.storage.read(`exam_progress_${examId}`);
     if (progress) {
