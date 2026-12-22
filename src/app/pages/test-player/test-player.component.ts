@@ -24,7 +24,7 @@ import {
   standalone: true,
   imports: [CommonModule, FormsModule, LatexHtmlComponent, CalculatorModalComponent],
   template: `
-    <div class="d-flex flex-column vh-100 bg-light" *ngIf="!isLoading; else loadingTpl">
+    <div class="d-flex flex-column vh-100 bg-light" [class.exam-no-select]="examLockActive" *ngIf="!isLoading; else loadingTpl">
       <!-- Top Bar -->
       <header class="bg-white border-bottom px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex align-items-center gap-2">
@@ -48,6 +48,16 @@ import {
             <button class="btn btn-outline-secondary" [class.active]="textSize === 1" (click)="textSize = 1">A</button>
             <button class="btn btn-outline-secondary" [class.active]="textSize === 2" (click)="textSize = 2">A+</button>
           </div>
+
+          <!-- Instructions -->
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            (click)="showInstructionsModal = true"
+            title="View Exam Instructions"
+          >
+            <i class="fa-solid fa-circle-info me-1"></i> Instructions
+          </button>
 
           <!-- Calculator -->
           <button
@@ -303,6 +313,57 @@ import {
         (close)="showCalculator = false"
       ></app-calculator-modal>
 
+      <!-- Exam Instructions Modal -->
+      <div *ngIf="showInstructionsModal" class="modal fade show d-block" tabindex="-1"
+           style="background-color: rgba(15, 23, 42, 0.6); z-index: 1055;"
+           (click)="showInstructionsModal = false">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" (click)="$event.stopPropagation()">
+          <div class="modal-content border-0 bg-white overflow-hidden" style="border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);">
+            <div class="modal-header border-0 py-3 px-4 text-white" style="background-color: #121734;">
+              <div>
+                <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: #f5c400;">EXAM GUIDELINES</div>
+                <h5 class="modal-title fw-bold mb-0">{{ instructionsTitle || 'Exam Instructions' }}</h5>
+              </div>
+              <button type="button" class="btn-close btn-close-white" aria-label="Close" (click)="showInstructionsModal = false"></button>
+            </div>
+            <div class="modal-body p-4" style="color: #1e293b; line-height: 1.65;">
+              <div class="d-flex flex-wrap gap-3 p-3 rounded-3 mb-3 border" style="background-color: #f8fafc;">
+                <div>
+                  <div class="text-uppercase fw-bold" style="font-size: 10.5px; letter-spacing: 0.06em; color: #64748b;">Assessment</div>
+                  <div class="fw-semibold small">{{ examTitle }}</div>
+                </div>
+                <div *ngIf="examCode">
+                  <div class="text-uppercase fw-bold" style="font-size: 10.5px; letter-spacing: 0.06em; color: #64748b;">Code</div>
+                  <div class="fw-semibold small font-monospace">{{ examCode }}</div>
+                </div>
+                <div>
+                  <div class="text-uppercase fw-bold" style="font-size: 10.5px; letter-spacing: 0.06em; color: #64748b;">Duration</div>
+                  <div class="fw-semibold small">{{ totalDurationSeconds / 60 }} min</div>
+                </div>
+              </div>
+
+              <div *ngIf="instructionsHtml; else defaultExamInstr">
+                <app-latex-html [html]="instructionsHtml" [fontSize]="14.5"></app-latex-html>
+              </div>
+              <ng-template #defaultExamInstr>
+                <ul class="mb-0 ps-3 d-flex flex-column gap-2 small">
+                  <li>Read each question carefully before selecting your answer.</li>
+                  <li>Your answers and remaining time are automatically saved locally every 5 seconds.</li>
+                  <li>If your internet disconnects during the exam, continue answering normally. Your responses remain backed up until connection is restored.</li>
+                  <li>Do not exit fullscreen, switch tabs/windows, or press restricted system keys during the exam.</li>
+                  <li>Click <strong>Submit Test</strong> only when you are ready to finish.</li>
+                </ul>
+              </ng-template>
+            </div>
+            <div class="modal-footer border-top bg-light py-2 px-4">
+              <button type="button" class="btn btn-primary btn-sm fw-semibold px-4" (click)="showInstructionsModal = false">
+                Close &amp; Resume Exam
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Submit Confirmation / 1st Violation Modal -->
       <div *ngIf="showSubmitModal" class="modal fade show d-block" tabindex="-1"
            style="background-color: rgba(15, 23, 42, 0.65);">
@@ -502,6 +563,18 @@ import {
       background-color: #b91c1c;
       border-bottom: 2px solid #7f1d1d;
     }
+    .exam-no-select,
+    .exam-no-select * {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      user-select: none;
+    }
+    .exam-no-select input,
+    .exam-no-select textarea {
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      user-select: text;
+    }
   `],
 })
 export class TestPlayerComponent implements OnInit, OnDestroy {
@@ -530,6 +603,9 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   textSize = 1;
   calculatorType: 'none' | 'basic' | 'scientific' = 'none';
   showCalculator = false;
+  showInstructionsModal = false;
+  instructionsTitle = 'Exam Instructions';
+  instructionsHtml = '';
 
   totalDurationSeconds = 1800;
   remainingSeconds = 1800;
@@ -548,7 +624,12 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   isSubmitting = false;
   private isCompleted = false;
 
+  get examLockActive(): boolean {
+    return this.isExamMode && !this.isCompleted;
+  }
+
   // Screen lock & anti-leave state
+  readonly isSafeExamBrowser = /\bSEB\//i.test(navigator.userAgent || '');
   needsFullscreenLock = false;
   isPaused = false;
   pauseReason = '';
@@ -583,7 +664,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
 
   @HostListener('window:blur')
   onWindowBlur(): void {
-    if (this.isExamMode) {
+    if (this.isExamMode && !this.isSafeExamBrowser) {
       this.triggerLockViolation('You moved focus outside the exam window.');
     }
   }
@@ -591,12 +672,14 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   @HostListener('document:fullscreenchange')
   @HostListener('document:webkitfullscreenchange')
   onFullscreenChange(): void {
-    if (!this.isExamMode || this.isCompleted || this.isSubmitting) return;
+    if (!this.isExamMode || this.isSafeExamBrowser || this.isCompleted || this.isSubmitting) return;
     const inFs = this.isInFullscreen();
     this.needsFullscreenLock = !inFs;
     if (inFs) {
       this.stopLockCountdown();
+      this.lockKeyboardEscape();
     } else {
+      this.unlockKeyboard();
       this.triggerLockViolation('Fullscreen mode was exited during the exam.');
     }
   }
@@ -615,17 +698,74 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     }
   }
 
+  private isEditableTarget(target: EventTarget | null): boolean {
+    const tag = (target as HTMLElement | null)?.tagName?.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA';
+  }
+
+  @HostListener('document:copy', ['$event'])
+  @HostListener('document:cut', ['$event'])
+  @HostListener('document:dragstart', ['$event'])
+  onBlockedClipboardOrDrag(event: Event): void {
+    if (!this.isExamMode || this.isCompleted) return;
+    if (event.type !== 'dragstart' && this.isEditableTarget(event.target)) return;
+    event.preventDefault();
+  }
+
+  @HostListener('document:selectstart', ['$event'])
+  onSelectStart(event: Event): void {
+    if (!this.isExamMode || this.isCompleted) return;
+    if (this.isEditableTarget(event.target)) return;
+    event.preventDefault();
+  }
+
   @HostListener('document:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if (!this.isExamMode || this.isCompleted) return;
-    const key = event.key.toLowerCase();
+    const key = (event.key || '').toLowerCase();
+    const code = (event.code || '').toLowerCase();
     const ctrlOrMeta = event.ctrlKey || event.metaKey;
+
     if (
-      key === 'f12' ||
-      (ctrlOrMeta && event.shiftKey && (key === 'i' || key === 'j' || key === 'c')) ||
-      (ctrlOrMeta && (key === 'u' || key === 'c' || key === 'x' || key === 'v' || key === 'p' || key === 's'))
+      key === 'meta' ||
+      key === 'os' ||
+      event.metaKey ||
+      code === 'metaleft' ||
+      code === 'metaright'
     ) {
       event.preventDefault();
+      this.triggerLockViolation('Windows / System key press is not allowed during the exam.');
+      return;
+    }
+
+    if (key === 'printscreen' || code === 'printscreen') {
+      event.preventDefault();
+      this.triggerLockViolation('Screen capture (PrintScreen) is not allowed during the exam.');
+      return;
+    }
+
+    const isEditable = this.isEditableTarget(event.target);
+    if (
+      key === 'f5' ||
+      key === 'f12' ||
+      (ctrlOrMeta && key === 'r') ||
+      (event.altKey && (key === 'arrowleft' || key === 'arrowright')) ||
+      (ctrlOrMeta && event.shiftKey && (key === 'i' || key === 'j' || key === 'c')) ||
+        (ctrlOrMeta && (key === 'u' || key === 'p' || key === 's')) ||
+      (!isEditable && ctrlOrMeta && (key === 'a' || key === 'c' || key === 'x' || key === 'v'))
+    ) {
+      event.preventDefault();
+    }
+  }
+
+  @HostListener('document:keyup', ['$event'])
+  onKeyUp(event: KeyboardEvent): void {
+    if (!this.isExamMode || this.isCompleted) return;
+    const key = (event.key || '').toLowerCase();
+    const code = (event.code || '').toLowerCase();
+    if (key === 'printscreen' || code === 'printscreen') {
+      event.preventDefault();
+      this.triggerLockViolation('Screen capture (PrintScreen) is not allowed during the exam.');
     }
   }
 
@@ -635,7 +775,20 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
 
     const stored = await this.storage.read(this.testKey);
     if (!stored) {
-      this.router.navigate([this.isExamMode ? '/exams' : '/home']);
+      this.router.navigate([this.isExamMode ? '/exams' : '/home'], { replaceUrl: true });
+      return;
+    }
+
+    if (stored.completed) {
+      if (this.isExamMode) {
+        const examId = this.testKey.replace(/^exam_/, '');
+        this.router.navigate(['/exam-analysis', examId], {
+          replaceUrl: true,
+          state: { examId, examCode: stored.examCode || '', examName: stored.examName || 'Exam' },
+        });
+      } else {
+        this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
+      }
       return;
     }
 
@@ -644,12 +797,18 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       this.examTitle = stored.examName || 'Exam';
       this.examCode = stored.examCode || '';
       this.totalDurationSeconds = Number(stored.duration || 30) * 60;
+      const instr = stored.instructions || stored.data?.instructions;
+      this.instructionsTitle = instr?.title || 'Exam Instructions';
+      this.instructionsHtml = instr?.contentHtml || '';
       this.categories = this.parser.parseExamResponse(stored);
       this.parseCalculatorType(stored.calculatorType);
     } else {
       const testJson = stored.testJson || stored;
       this.examTitle = testJson?.data?.testName || 'Assignment';
       this.totalDurationSeconds = Number(testJson?.data?.duration || 30) * 60;
+      const instr = testJson?.instructions || testJson?.data?.instructions;
+      this.instructionsTitle = instr?.title || 'Exam Instructions';
+      this.instructionsHtml = instr?.contentHtml || '';
       const parsed = this.parser.parseAssignmentResponse(testJson);
       this.categories = parsed.categories;
       this.correctAnswersMap = parsed.correctAnswersMap;
@@ -677,11 +836,14 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     }
     this.stopHeartbeat();
     this.stopLockCountdown();
-    this.saveProgressNow();
+    if (!this.isCompleted) {
+      this.saveProgressNow();
+    }
     this.exitFullscreen();
   }
 
   private isInFullscreen(): boolean {
+    if (this.isSafeExamBrowser) return true;
     const doc = document as any;
     return !!(doc.fullscreenElement || doc.webkitFullscreenElement);
   }
@@ -690,9 +852,17 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     this.lockStartedAtMs = Date.now();
     history.pushState(null, '', location.href);
     this.needsFullscreenLock = !this.isInFullscreen();
+    if (!this.needsFullscreenLock && !this.isSafeExamBrowser) {
+      this.lockKeyboardEscape();
+    }
   }
 
   async enterFullscreen(): Promise<void> {
+    if (this.isSafeExamBrowser) {
+      this.needsFullscreenLock = false;
+      this.lockStartedAtMs = Date.now();
+      return;
+    }
     try {
       const el = document.documentElement as any;
       if (el.requestFullscreen) {
@@ -702,20 +872,40 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       }
       this.needsFullscreenLock = false;
       this.lockStartedAtMs = Date.now();
+      await this.lockKeyboardEscape();
     } catch {
       // Browser refused fullscreen
     }
   }
 
+  private async lockKeyboardEscape(): Promise<void> {
+    try {
+      const kb = (navigator as any)?.keyboard;
+      if (kb?.lock) {
+        await kb.lock(['Escape']);
+      }
+    } catch {
+      // Keyboard Lock API requires HTTPS + fullscreen in Chromium; ignore if unsupported
+    }
+  }
+
+  private unlockKeyboard(): void {
+    try {
+      const kb = (navigator as any)?.keyboard;
+      kb?.unlock?.();
+    } catch { }
+  }
+
   private exitFullscreen(): void {
+    this.unlockKeyboard();
     try {
       const doc = document as any;
       if (doc.fullscreenElement && doc.exitFullscreen) {
-        doc.exitFullscreen().catch(() => {});
+        doc.exitFullscreen().catch(() => { });
       } else if (doc.webkitFullscreenElement && doc.webkitExitFullscreen) {
         doc.webkitExitFullscreen();
       }
-    } catch {}
+    } catch { }
   }
 
   private stopLockCountdown(): void {
@@ -797,7 +987,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           answeredCount: this.countByStatus('answered') + this.countByStatus('answeredAndMarked'),
           totalQuestions: this.allQuestions.length,
         });
-      } catch {}
+      } catch { }
     }
   }
 
@@ -853,7 +1043,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         this.stopHeartbeat();
         await this.executeSubmit(true);
       }
-    } catch {}
+    } catch { }
   }
 
   async returnToExam(): Promise<void> {
@@ -1236,7 +1426,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           } else {
             await this.api.removeBookmark({ entiId: user.tenantId, studentId: user.studentId, questionId: q.questionId });
           }
-        } catch {}
+        } catch { }
       }
     } else {
       this.bookmarkedSet.add(q.questionId);
@@ -1257,7 +1447,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
               questionId: q.questionId,
             });
           }
-        } catch {}
+        } catch { }
       }
     }
   }
@@ -1291,7 +1481,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           comment: this.reportComment,
         });
       }
-    } catch {}
+    } catch { }
     this.reportTargetQuestion = null;
   }
 
@@ -1328,7 +1518,9 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       if (!reachable) {
         if (isTimeout) {
           await this.sync.refreshPendingCount();
-          this.router.navigate(['/exams']);
+          this.isCompleted = true;
+          this.exitFullscreen();
+          this.router.navigate(['/exams'], { replaceUrl: true });
           return;
         }
         this.submitError =
@@ -1356,6 +1548,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           if (this.timerHandle) clearInterval(this.timerHandle);
           const examId = this.testKey.replace(/^exam_/, '');
           this.router.navigate(['/exam-analysis', examId], {
+            replaceUrl: true,
             state: { examId, examCode: this.examCode, examName: this.examTitle },
           });
         } else {
@@ -1363,12 +1556,18 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         }
       } catch (err: any) {
         if (err?.status === 409) {
+          await this.storage.save(this.testKey, {
+            ...this.rawData,
+            completed: true,
+            pendingSync: false,
+            timestamp: new Date().toISOString(),
+          });
           await this.storage.remove(this.progressKey);
           this.storage.setActiveExamId(null);
           this.isCompleted = true;
           this.exitFullscreen();
           const examId = this.testKey.replace(/^exam_/, '');
-          this.router.navigate(['/exam-analysis', examId]);
+          this.router.navigate(['/exam-analysis', examId], { replaceUrl: true });
           return;
         }
         this.submitError =
@@ -1401,7 +1600,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         if (this.network.isOnline) {
           await this.api.submitAssignmentResult(serverBody);
         }
-      } catch {}
+      } catch { }
       await this.storage.save(this.testKey, {
         ...this.rawData,
         completed: true,
@@ -1412,7 +1611,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       this.isCompleted = true;
       this.isSubmitting = false;
       if (this.timerHandle) clearInterval(this.timerHandle);
-      this.router.navigate(['/test-analysis', this.testKey]);
+      this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
     }
   }
 

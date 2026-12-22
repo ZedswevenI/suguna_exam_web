@@ -271,22 +271,32 @@ export class ApiService {
    * (base64 data URI if backend returns it, otherwise a pre-signed S3 URL).
    */
   resolveImageSrc(url: string, isExam = true): Promise<string> {
-    if (!url || url.startsWith('data:')) return Promise.resolve(url);
-    const cacheKey = `${isExam ? '1' : '0'}:${url}`;
+    if (
+      !url ||
+      url.startsWith('data:') ||
+      url.startsWith('blob:') ||
+      url.startsWith('assets/') ||
+      url.startsWith('/assets/') ||
+      /[?&](X-Amz-Signature|Signature)=/i.test(url)
+    ) {
+      return Promise.resolve(url);
+    }
+    const cleanUrl = url.replace(/&amp;/g, '&');
+    const cacheKey = `${isExam ? '1' : '0'}:${cleanUrl}`;
     const existing = this.imageSrcCache.get(cacheKey);
     if (existing) return existing;
 
     const promise = (async () => {
       try {
         const res = isExam
-          ? await this.downloadExamQuestionImage(url, true)
-          : await this.downloadAssignmentQuestionImage(url);
+          ? await this.downloadExamQuestionImage(cleanUrl, true)
+          : await this.downloadAssignmentQuestionImage(cleanUrl);
         if (res?.status && res?.data) {
           const dataStr = String(res.data);
-          return dataStr.startsWith('data:image') ? dataStr : `data:image/png;base64,${dataStr}`;
+          return dataStr.startsWith('data:') ? dataStr : `data:image/png;base64,${dataStr}`;
         }
         if (typeof res?.base64 === 'string' && res.base64) {
-          return res.base64.startsWith('data:image')
+          return res.base64.startsWith('data:')
             ? res.base64
             : `data:image/png;base64,${res.base64}`;
         }
@@ -295,7 +305,9 @@ export class ApiService {
       } catch {
         // Fall back to original URL if download endpoint fails
       }
-      return url;
+      // Do not cache failures permanently so subsequent renders/retries can succeed
+      this.imageSrcCache.delete(cacheKey);
+      return cleanUrl;
     })();
 
     this.imageSrcCache.set(cacheKey, promise);
