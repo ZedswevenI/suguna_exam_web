@@ -850,8 +850,12 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         this.needsFullscreenLock = !this.isInFullscreen();
       } else if (remoteStatus === 'force_submit') {
         this.isPaused = false;
-        this.stopHeartbeat();
-        await this.executeSubmit(true);
+        if (!this.isSubmitting && !this.isCompleted) {
+          await this.executeSubmit(true);
+          if (this.isCompleted) {
+            this.stopHeartbeat();
+          }
+        }
       }
     } catch {}
   }
