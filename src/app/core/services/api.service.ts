@@ -36,8 +36,8 @@ export class ApiService {
     });
   }
 
-  downloadExamQuestionImage(url: string): Promise<any> {
-    return this.post('/exam/questions/image/download', { url });
+  downloadExamQuestionImage(url: string, asBase64 = true): Promise<any> {
+    return this.post('/exam/questions/image/download', { url, asBase64 });
   }
 
   submitExamResult(body: any): Promise<any> {
@@ -180,7 +180,7 @@ export class ApiService {
   async fetchImageAsBase64(url: string, isExam: boolean): Promise<string | null> {
     try {
       const res = isExam
-        ? await this.downloadExamQuestionImage(url)
+        ? await this.downloadExamQuestionImage(url, true)
         : await this.downloadAssignmentQuestionImage(url);
       if (res?.status && res?.data) {
         const dataStr = String(res.data);
@@ -191,6 +191,19 @@ export class ApiService {
         return res.base64.startsWith('data:image')
           ? res.base64
           : `data:image/png;base64,${res.base64}`;
+      }
+      const signedUrl = res?.url || res?.data?.url;
+      if (typeof signedUrl === 'string' && signedUrl) {
+        const resp = await fetch(signedUrl);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          return await new Promise<string | null>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result as string);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+          });
+        }
       }
     } catch {
       // Fallback: try direct fetch if CORS allows
