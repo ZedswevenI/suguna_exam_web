@@ -305,7 +305,7 @@ import {
 
       <!-- Submit Confirmation / 1st Violation Modal -->
       <div *ngIf="showSubmitModal" class="modal fade show d-block" tabindex="-1"
-           [style.background]="lockViolationMessage ? 'rgba(153, 27, 27, 0.72)' : 'rgba(0,0,0,0.65)'">
+           style="background-color: rgba(15, 23, 42, 0.65);">
         <div class="modal-dialog modal-dialog-centered">
           <div class="modal-content border-0 bg-white overflow-hidden" style="border-radius: 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);">
             <div class="modal-header border-0 py-3 px-4"
@@ -374,7 +374,7 @@ import {
       <!-- Exam Paused Overlay (2nd malpractice violation or paused by staff in Academic Portal) -->
       <div *ngIf="isExamMode && isPaused && !isSubmitting"
            class="modal fade show d-block" tabindex="-1"
-           style="background-color: rgba(153, 27, 27, 0.75); z-index: 1090;">
+           style="background-color: rgba(15, 23, 42, 0.65); z-index: 1090;">
         <div class="modal-dialog modal-dialog-centered">
           <div class="modal-content border-0 bg-white text-center overflow-hidden"
                style="border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);">
@@ -415,7 +415,7 @@ import {
       <!-- Fullscreen Lock Prompt (shown if browser is not in fullscreen during an exam) -->
       <div *ngIf="isExamMode && needsFullscreenLock && !isPaused && !showSubmitModal && !isSubmitting"
            class="modal fade show d-block" tabindex="-1"
-           style="background-color: rgba(153, 27, 27, 0.72); z-index: 1080;">
+           style="background-color: rgba(15, 23, 42, 0.65); z-index: 1080;">
         <div class="modal-dialog modal-dialog-centered">
           <div class="modal-content border-0 bg-white text-center overflow-hidden"
                style="border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);">
