@@ -10,6 +10,7 @@ import { NetworkService } from '../../core/services/network.service';
 import { ExamParserService } from '../../core/services/exam-parser.service';
 import { SyncService } from '../../core/services/sync.service';
 import { CachedExamEntry, ExamModel } from '../../core/models/exam.models';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-exams',
@@ -371,7 +372,7 @@ export class ExamsComponent implements OnInit {
       const imgRes = await this.parser.processQuestionsImages(allQuestions, true);
       const instrRes = await this.parser.processInstructionImages(data.instructions, true);
       const failedCount = imgRes.failedUrls.length + instrRes.failedUrls.length;
-      if (failedCount > 0) {
+      if (failedCount > 0 && environment.production) {
         this.downloadError = `${failedCount} image(s) failed to download. Check your internet and try again so the exam works offline.`;
         return;
       }
