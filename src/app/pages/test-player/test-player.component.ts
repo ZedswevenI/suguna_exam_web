@@ -378,8 +378,46 @@ import {
         </div>
       </div>
 
+      <!-- Exam Paused Overlay (2nd malpractice violation or paused by staff in Academic Portal) -->
+      <div *ngIf="isExamMode && isPaused && !isSubmitting"
+           class="modal fade show d-block malpractice-backdrop" tabindex="-1" style="z-index: 1090;">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content border-0 shadow rounded-4 text-center overflow-hidden warn-box-pulse" style="border: 4px solid #facc15 !important;">
+            <div class="hazard-bar"></div>
+            <div class="p-3 text-white fw-bold d-flex align-items-center justify-content-center gap-2"
+                 style="background: linear-gradient(90deg, #991b1b, #dc2626, #ea580c);">
+              <i class="fa-solid fa-ban fs-3 warn-icon-bounce" style="color: #fef08a;"></i>
+              <span class="fs-5" style="color: #fef08a;">EXAM PAUSED — MALPRACTICE LOCK</span>
+              <i class="fa-solid fa-ban fs-3 warn-icon-bounce" style="color: #fef08a;"></i>
+            </div>
+            <div class="p-4" style="background: linear-gradient(180deg, #fff1f2 0%, #ffffff 100%);">
+              <div class="mb-3" style="color: #dc2626;">
+                <i class="fa-solid fa-pause-circle fa-3x warn-icon-bounce"></i>
+              </div>
+              <h5 class="fw-bold mb-2" style="color: #991b1b;">Your Exam Has Been Paused</h5>
+              <p class="small fw-semibold mb-2" style="color: #b91c1c;">
+                {{ pauseReason || 'You left the exam screen multiple times.' }}
+              </p>
+              <p class="small text-muted mb-3">
+                Your timer is paused and your answers are saved. Only an invigilator / staff member can resume your exam from the Academic Portal.
+              </p>
+              <div class="small mb-3 px-3 py-1 rounded-pill d-inline-block fw-bold"
+                   style="background-color: #facc15; color: #7f1d1d;">
+                Malpractice Warnings: {{ leaveAttempts }}
+              </div>
+              <div>
+                <button class="btn btn-outline-danger btn-sm fw-semibold" (click)="sendHeartbeatNow()">
+                  <i class="fa-solid fa-arrows-rotate me-1"></i> Check Resume Status
+                </button>
+              </div>
+            </div>
+            <div class="hazard-bar"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- Fullscreen Lock Prompt (shown if browser is not in fullscreen during an exam) -->
-      <div *ngIf="isExamMode && needsFullscreenLock && !showSubmitModal && !isSubmitting"
+      <div *ngIf="isExamMode && needsFullscreenLock && !isPaused && !showSubmitModal && !isSubmitting"
            class="modal fade show d-block malpractice-backdrop" tabindex="-1" style="z-index: 1080;">
         <div class="modal-dialog modal-dialog-centered">
           <div class="modal-content border-0 shadow rounded-4 text-center overflow-hidden warn-box-pulse" style="border: 4px solid #facc15 !important;">
@@ -563,10 +601,13 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
 
   // Screen lock & anti-leave state (mirrors suguna_exam_app's exam_lock)
   needsFullscreenLock = false;
+  isPaused = false;
+  pauseReason = '';
   lockViolationMessage = '';
   leaveAttempts = 0;
   lockCountdownSeconds = 0;
   private lockCountdownHandle: any = null;
+  private heartbeatHandle: any = null;
   private lockStartedAtMs = Date.now();
   private submitPromptPending = false;
   private readonly startupGraceMs = 4000;
@@ -675,6 +716,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     this.isLoading = false;
     if (this.isExamMode) {
       this.engageExamLock();
+      this.startHeartbeat();
     }
     this.startTimer();
   }
@@ -684,6 +726,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       clearInterval(this.timerHandle);
       this.timerHandle = null;
     }
+    this.stopHeartbeat();
     this.stopLockCountdown();
     this.saveProgressNow();
     this.exitFullscreen();
@@ -758,19 +801,108 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   private triggerLockViolation(reason: string): void {
-    if (this.isCompleted || this.isSubmitting || this.submitPromptPending) return;
+    if (this.isCompleted || this.isSubmitting || this.isPaused || this.submitPromptPending) return;
     if (Date.now() - this.lockStartedAtMs < this.startupGraceMs) return;
 
     this.submitPromptPending = true;
     setTimeout(() => {
       this.submitPromptPending = false;
-      if (this.isCompleted || this.isSubmitting) return;
+      if (this.isCompleted || this.isSubmitting || this.isPaused) return;
       this.leaveAttempts++;
+      if (this.leaveAttempts >= 2) {
+        this.pauseExamForMalpractice('Malpractice: left exam screen more than once.');
+        return;
+      }
       this.lockViolationMessage = reason;
       this.submitConfirmText = '';
       this.submitError = '';
       this.showSubmitModal = true;
+      this.saveProgressNow();
+      this.sendHeartbeatNow();
     }, 300);
+  }
+
+  private async pauseExamForMalpractice(reason: string): Promise<void> {
+    this.isPaused = true;
+    this.pauseReason = reason;
+    this.showSubmitModal = false;
+    this.lockViolationMessage = '';
+    this.recordTimeForCurrent();
+    this.saveProgressNow();
+
+    const user = this.session.userData;
+    if (user && this.network.isOnline) {
+      try {
+        await this.api.pauseLiveExam({
+          tenantId: user.tenantId || '',
+          examId: this.testKey.replace(/^exam_/, ''),
+          admissionNo: user.admissionNo || '',
+          studentId: user.studentId || '',
+          studentName: user.name || '',
+          batchCode: user.batchCode || '',
+          reason,
+          malpracticeCount: this.leaveAttempts,
+          remainingSeconds: this.remainingSeconds,
+          answeredCount: this.countByStatus('answered') + this.countByStatus('answeredAndMarked'),
+          totalQuestions: this.allQuestions.length,
+        });
+      } catch {}
+    }
+  }
+
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.sendHeartbeatNow();
+    this.heartbeatHandle = setInterval(() => {
+      this.sendHeartbeatNow();
+    }, 4000);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatHandle) {
+      clearInterval(this.heartbeatHandle);
+      this.heartbeatHandle = null;
+    }
+  }
+
+  async sendHeartbeatNow(): Promise<void> {
+    if (!this.isExamMode || this.isCompleted || !this.network.isOnline) return;
+    const user = this.session.userData;
+    if (!user) return;
+    try {
+      const res = await this.api.sendLiveHeartbeat({
+        tenantId: user.tenantId || '',
+        examId: this.testKey.replace(/^exam_/, ''),
+        admissionNo: user.admissionNo || '',
+        studentId: user.studentId || '',
+        studentName: user.name || '',
+        batchCode: user.batchCode || '',
+        deviceType: 'web',
+        malpracticeCount: this.leaveAttempts,
+        remainingSeconds: this.remainingSeconds,
+        answeredCount: this.countByStatus('answered') + this.countByStatus('answeredAndMarked'),
+        totalQuestions: this.allQuestions.length,
+        startedAt: this.startedAtMs,
+      });
+      const remoteStatus = res?.data?.status;
+      if (remoteStatus === 'paused' && !this.isPaused) {
+        this.isPaused = true;
+        this.pauseReason = res?.data?.pauseReason || 'Paused by invigilator from Academic Portal.';
+        this.showSubmitModal = false;
+        this.saveProgressNow();
+      } else if (remoteStatus === 'writing' && this.isPaused) {
+        this.isPaused = false;
+        this.pauseReason = '';
+        this.questionStartMs = Date.now();
+        this.lockStartedAtMs = Date.now();
+        this.saveProgressNow();
+        this.needsFullscreenLock = !this.isInFullscreen();
+      } else if (remoteStatus === 'force_submit') {
+        this.isPaused = false;
+        this.stopHeartbeat();
+        await this.executeSubmit(true);
+      }
+    } catch {}
   }
 
   async returnToExam(): Promise<void> {
@@ -798,6 +930,9 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     this.selectedSubjectFilter = backup.selectedSubjectFilter || 'All';
     this.currentCategoryIndex = backup.currentCategoryIndex || 0;
     this.currentQuestionIndex = backup.currentQuestionIndex || 0;
+    this.leaveAttempts = backup.leaveAttempts || 0;
+    this.isPaused = !!backup.isPaused;
+    this.pauseReason = backup.pauseReason || '';
 
     for (const q of this.allQuestions) {
       const saved = backup.questionsState?.[q.number];
@@ -840,6 +975,9 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       currentCategoryIndex: this.currentCategoryIndex,
       currentQuestionIndex: this.currentQuestionIndex,
       selectedSubjectFilter: this.selectedSubjectFilter,
+      leaveAttempts: this.leaveAttempts,
+      isPaused: this.isPaused,
+      pauseReason: this.pauseReason,
       questionsState,
     };
     this.storage.save(this.progressKey, backup);
@@ -898,6 +1036,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   private startTimer(): void {
     let tickCount = 0;
     this.timerHandle = setInterval(() => {
+      if (this.isPaused) return;
       if (this.remainingSeconds <= 0) {
         clearInterval(this.timerHandle);
         this.timerHandle = null;

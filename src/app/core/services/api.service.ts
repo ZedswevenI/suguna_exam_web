@@ -169,6 +169,14 @@ export class ApiService {
     return this.post('/exam/reportqns/create', body);
   }
 
+  sendLiveHeartbeat(body: any): Promise<any> {
+    return this.post('/exam/live/heartbeat', body);
+  }
+
+  pauseLiveExam(body: any): Promise<any> {
+    return this.post('/exam/live/pause', body);
+  }
+
   async fetchImageAsBase64(url: string, isExam: boolean): Promise<string | null> {
     try {
       const res = isExam

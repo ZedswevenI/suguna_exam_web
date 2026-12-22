@@ -167,6 +167,9 @@ export interface ExamProgressBackup {
   currentCategoryIndex: number;
   currentQuestionIndex: number;
   selectedSubjectFilter: string;
+  leaveAttempts?: number;
+  isPaused?: boolean;
+  pauseReason?: string;
   questionsState: Record<number, SavedQuestionState>;
 }
 
