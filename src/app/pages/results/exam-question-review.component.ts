@@ -1149,6 +1149,7 @@ export class ExamQuestionReviewComponent implements OnInit {
     }
 
     this.loadBookmarks();
+    void this.resolveReviewImages();
 
     if (typeof state.scrollToIndex === 'number' && state.scrollToIndex >= 0) {
       const targetAns = this.allAnswers.find((a) => a._globalIndex === state.scrollToIndex);
@@ -1455,5 +1456,80 @@ export class ExamQuestionReviewComponent implements OnInit {
     this.router.navigate(['/exam-result', this.examId], {
       state: { examCode: this.examCode, examName: this.examName },
     });
+  }
+
+  private async resolveHtmlImages(html: string): Promise<string> {
+    if (!html || !html.includes('<img')) return html;
+    const matches = Array.from(html.matchAll(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi));
+    if (!matches.length) return html;
+
+    let updated = html;
+    const uniqueUrls = Array.from(
+      new Set(matches.map((m) => m[1]).filter((u) => !!u && !u.startsWith('data:')))
+    );
+    await Promise.all(
+      uniqueUrls.map(async (url) => {
+        const resolved = await this.api.resolveImageSrc(url, true);
+        if (resolved && resolved !== url) {
+          updated = updated.split(url).join(resolved);
+        }
+      })
+    );
+    return updated;
+  }
+
+  private async resolveReviewImages(): Promise<void> {
+    const answers: any[] = Array.isArray(this.data?.answers) ? this.data.answers : [];
+    if (!answers.length) return;
+
+    const updatedAnswers = await Promise.all(
+      answers.map(async (rawAns) => {
+        const ans = { ...rawAns };
+        if (typeof ans.questionHtml === 'string') {
+          ans.questionHtml = await this.resolveHtmlImages(ans.questionHtml);
+        } else if (typeof ans.questionText === 'string') {
+          ans.questionText = await this.resolveHtmlImages(ans.questionText);
+        }
+
+        if (Array.isArray(ans.questionOptions)) {
+          ans.questionOptions = await Promise.all(
+            ans.questionOptions.map(async (opt: any) => {
+              const nextOpt = { ...opt };
+              if (typeof nextOpt.textHtml === 'string') {
+                nextOpt.textHtml = await this.resolveHtmlImages(nextOpt.textHtml);
+              } else if (typeof nextOpt.text === 'string') {
+                nextOpt.text = await this.resolveHtmlImages(nextOpt.text);
+              }
+              return nextOpt;
+            })
+          );
+        }
+
+        for (const key of ['solutionHtml', 'solutionText', 'solution', 'passageHtml'] as const) {
+          if (typeof ans[key] === 'string') {
+            ans[key] = await this.resolveHtmlImages(ans[key]);
+          }
+        }
+        if (ans.passageData && typeof ans.passageData.passageHtml === 'string') {
+          ans.passageData = {
+            ...ans.passageData,
+            passageHtml: await this.resolveHtmlImages(ans.passageData.passageHtml),
+          };
+        }
+        if (ans.question) {
+          const nextQ = { ...ans.question };
+          if (typeof nextQ.passageHtml === 'string') {
+            nextQ.passageHtml = await this.resolveHtmlImages(nextQ.passageHtml);
+          }
+          if (typeof nextQ.solutionHtml === 'string') {
+            nextQ.solutionHtml = await this.resolveHtmlImages(nextQ.solutionHtml);
+          }
+          ans.question = nextQ;
+        }
+        return ans;
+      })
+    );
+
+    this.data = { ...this.data, answers: updatedAnswers };
   }
 }

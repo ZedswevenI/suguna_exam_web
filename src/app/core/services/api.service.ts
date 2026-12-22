@@ -263,4 +263,42 @@ export class ApiService {
     }
     return null;
   }
+
+  private readonly imageSrcCache = new Map<string, Promise<string>>();
+
+  /**
+   * Resolves a private S3 question/solution image URL into a browser-loadable src
+   * (base64 data URI if backend returns it, otherwise a pre-signed S3 URL).
+   */
+  resolveImageSrc(url: string, isExam = true): Promise<string> {
+    if (!url || url.startsWith('data:')) return Promise.resolve(url);
+    const cacheKey = `${isExam ? '1' : '0'}:${url}`;
+    const existing = this.imageSrcCache.get(cacheKey);
+    if (existing) return existing;
+
+    const promise = (async () => {
+      try {
+        const res = isExam
+          ? await this.downloadExamQuestionImage(url, true)
+          : await this.downloadAssignmentQuestionImage(url);
+        if (res?.status && res?.data) {
+          const dataStr = String(res.data);
+          return dataStr.startsWith('data:image') ? dataStr : `data:image/png;base64,${dataStr}`;
+        }
+        if (typeof res?.base64 === 'string' && res.base64) {
+          return res.base64.startsWith('data:image')
+            ? res.base64
+            : `data:image/png;base64,${res.base64}`;
+        }
+        const signedUrl = res?.url || res?.data?.url;
+        if (typeof signedUrl === 'string' && signedUrl) return signedUrl;
+      } catch {
+        // Fall back to original URL if download endpoint fails
+      }
+      return url;
+    })();
+
+    this.imageSrcCache.set(cacheKey, promise);
+    return promise;
+  }
 }
