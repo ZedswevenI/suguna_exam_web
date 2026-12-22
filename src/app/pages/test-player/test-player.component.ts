@@ -759,7 +759,9 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       if (this.isCompleted || this.isSubmitting || this.isPaused) return;
       this.leaveAttempts++;
       if (this.leaveAttempts >= 2) {
-        this.pauseExamForMalpractice('Malpractice: left exam screen more than once.');
+        this.pauseExamForMalpractice(
+          `Malpractice: left exam screen ${this.leaveAttempts} times.`
+        );
         return;
       }
       this.lockViolationMessage = reason;
