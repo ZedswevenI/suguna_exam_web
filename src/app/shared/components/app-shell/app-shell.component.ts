@@ -68,6 +68,16 @@ import { environment } from '../../../../environments/environment';
               <i class="fa-solid fa-file-signature nav-icon"></i>
               <span>Mock Exams</span>
             </a>
+            <a
+              class="nav-item"
+              routerLink="/bookmarks"
+              routerLinkActive="active"
+              (click)="mobileMenuOpen = false"
+            >
+              <span class="nav-indicator" aria-hidden="true"></span>
+              <i class="fa-solid fa-bookmark nav-icon"></i>
+              <span>Bookmarked Questions</span>
+            </a>
           </nav>
         </div>
 

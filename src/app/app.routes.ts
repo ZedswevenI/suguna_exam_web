@@ -18,6 +18,15 @@ export const routes: Routes = [
       import('./pages/exams/exams.component').then((m) => m.ExamsComponent),
   },
   {
+    path: 'bookmarks',
+    title: 'Bookmarked Questions · Zedsweven I Exam Portal',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/bookmarks/bookmarked-questions.component').then(
+        (m) => m.BookmarkedQuestionsComponent
+      ),
+  },
+  {
     path: 'home',
     title: 'Assignments · Zedsweven I Exam Portal',
     canActivate: [authGuard],
