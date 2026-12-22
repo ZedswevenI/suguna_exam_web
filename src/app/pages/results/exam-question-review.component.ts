@@ -1510,6 +1510,12 @@ export class ExamQuestionReviewComponent implements OnInit {
             ans[key] = await this.resolveHtmlImages(ans[key]);
           }
         }
+        if (ans.passage && typeof ans.passage.passageHtml === 'string') {
+          ans.passage = {
+            ...ans.passage,
+            passageHtml: await this.resolveHtmlImages(ans.passage.passageHtml),
+          };
+        }
         if (ans.passageData && typeof ans.passageData.passageHtml === 'string') {
           ans.passageData = {
             ...ans.passageData,
