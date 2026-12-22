@@ -134,7 +134,7 @@ import {
 
         <div class="tp-cat-tabs">
           <button
-            *ngFor="let cat of visibleCategories"
+            *ngFor="let cat of visibleCategories; trackBy: trackByCategory"
             type="button"
             class="tp-cat-chip"
             [class.active]="currentCategory?.id === cat.id"
@@ -373,7 +373,7 @@ import {
           <div class="tp-pal-sec">{{ currentCategory?.name }}</div>
           <div class="tp-pal-grid">
             <button
-              *ngFor="let pq of paletteQuestions"
+              *ngFor="let pq of paletteQuestions; trackBy: trackByQuestion"
               type="button"
               class="tp-pal-btn tabular-nums"
               [ngClass]="paletteBtnClass(pq)"
@@ -420,7 +420,7 @@ import {
             </div>
             <div class="tp-pal-grid">
               <button
-                *ngFor="let pq of paletteQuestions"
+                *ngFor="let pq of paletteQuestions; trackBy: trackByQuestion"
                 type="button"
                 class="tp-pal-btn tabular-nums"
                 [ngClass]="paletteBtnClass(pq)"
@@ -935,6 +935,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   examCode = '';
 
   categories: QuestionCategory[] = [];
+  private _allQuestions: Question[] = [];
   availableSubjects: SubjectRef[] = [];
   selectedSubjectFilter = 'All';
   currentCategoryIndex = 0;
@@ -1156,6 +1157,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       this.parseCalculatorType(testJson?.data?.calculatorType);
     }
 
+    this._allQuestions = this.categories.flatMap((c) => c.questions);
     this.remainingSeconds = this.totalDurationSeconds;
     this.extractSubjects();
     await this.restoreProgressIfAny();
@@ -1493,7 +1495,15 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   get allQuestions(): Question[] {
-    return this.categories.flatMap((c) => c.questions);
+    return this._allQuestions;
+  }
+
+  trackByCategory(_index: number, cat: QuestionCategory): string {
+    return cat.id;
+  }
+
+  trackByQuestion(_index: number, q: Question): string | number {
+    return q.questionId || q.number;
   }
 
   get visibleCategories(): QuestionCategory[] {

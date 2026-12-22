@@ -95,11 +95,12 @@ export class ExamParserService {
     isExam: boolean,
     failedUrls: string[]
   ): Promise<string> {
-    if (!html) return '';
+    if (!html || !/<img\b/i.test(html)) return html || '';
     const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
     const matches = Array.from(html.matchAll(imgRegex));
-    let updated = html;
+    if (!matches.length) return html;
 
+    const toFetch = new Map<string, string>();
     for (const match of matches) {
       const rawUrl = match[1];
       if (
@@ -112,8 +113,21 @@ export class ExamParserService {
       ) {
         continue;
       }
-      const cleanUrl = rawUrl.replace(/&amp;/g, '&');
-      const b64 = await this.api.fetchImageAsBase64(cleanUrl, isExam);
+      if (!toFetch.has(rawUrl)) {
+        toFetch.set(rawUrl, rawUrl.replace(/&amp;/g, '&'));
+      }
+    }
+    if (!toFetch.size) return html;
+
+    const results = await Promise.all(
+      Array.from(toFetch.entries()).map(async ([rawUrl, cleanUrl]) => {
+        const b64 = await this.api.fetchImageAsBase64(cleanUrl, isExam);
+        return { rawUrl, cleanUrl, b64 };
+      })
+    );
+
+    let updated = html;
+    for (const { rawUrl, cleanUrl, b64 } of results) {
       if (b64) {
         updated = updated.split(rawUrl).join(b64);
       } else {
@@ -128,107 +142,103 @@ export class ExamParserService {
     isExam: boolean
   ): Promise<{ questions: any[]; failedUrls: string[] }> {
     const failedUrls: string[] = [];
-    const out: any[] = [];
+    const out: any[] = new Array(questions.length);
+    const BATCH_SIZE = 5;
 
-    for (const rawQ of questions) {
-      const q = structuredClone(rawQ);
-      if (typeof q.questionHtml === 'string') {
-        q.questionHtml = await this.replaceImagesWithBase64(
-          q.questionHtml,
-          isExam,
-          failedUrls
-        );
-      }
-      if (typeof q.questionText === 'string') {
-        q.questionText = await this.replaceImagesWithBase64(
-          q.questionText,
-          isExam,
-          failedUrls
-        );
-      }
-      if (Array.isArray(q.questionImages)) {
-        const convertedImgs: any[] = [];
-        for (const item of q.questionImages) {
-          const imgUrl = typeof item === 'string' ? item : item?.url;
-          if (
-            typeof imgUrl === 'string' &&
-            imgUrl &&
-            !imgUrl.startsWith('data:') &&
-            !imgUrl.startsWith('blob:')
-          ) {
-            const b64 = await this.api.fetchImageAsBase64(imgUrl.replace(/&amp;/g, '&'), isExam);
-            if (b64) {
-              convertedImgs.push(typeof item === 'string' ? b64 : { ...item, url: b64 });
-            } else {
-              failedUrls.push(imgUrl);
-              convertedImgs.push(item);
-            }
-          } else {
-            convertedImgs.push(item);
+    for (let start = 0; start < questions.length; start += BATCH_SIZE) {
+      const slice = questions.slice(start, start + BATCH_SIZE);
+      const processed = await Promise.all(
+        slice.map(async (rawQ) => {
+          const q = { ...rawQ };
+          if (typeof q.questionHtml === 'string') {
+            q.questionHtml = await this.replaceImagesWithBase64(q.questionHtml, isExam, failedUrls);
           }
-        }
-        q.questionImages = convertedImgs;
-      }
-      if (Array.isArray(q.questionOptions)) {
-        for (const opt of q.questionOptions) {
-          if (typeof opt?.textHtml === 'string') {
-            opt.textHtml = await this.replaceImagesWithBase64(
-              opt.textHtml,
-              isExam,
-              failedUrls
+          if (typeof q.questionText === 'string') {
+            q.questionText = await this.replaceImagesWithBase64(q.questionText, isExam, failedUrls);
+          }
+          if (Array.isArray(q.questionImages)) {
+            q.questionImages = await Promise.all(
+              q.questionImages.map(async (item: any) => {
+                const imgUrl = typeof item === 'string' ? item : item?.url;
+                if (
+                  typeof imgUrl === 'string' &&
+                  imgUrl &&
+                  !imgUrl.startsWith('data:') &&
+                  !imgUrl.startsWith('blob:')
+                ) {
+                  const b64 = await this.api.fetchImageAsBase64(imgUrl.replace(/&amp;/g, '&'), isExam);
+                  if (b64) {
+                    return typeof item === 'string' ? b64 : { ...item, url: b64 };
+                  }
+                  failedUrls.push(imgUrl);
+                }
+                return item;
+              })
             );
           }
-          if (typeof opt?.text === 'string') {
-            opt.text = await this.replaceImagesWithBase64(
-              opt.text,
-              isExam,
-              failedUrls
+          if (Array.isArray(q.questionOptions)) {
+            q.questionOptions = await Promise.all(
+              q.questionOptions.map(async (opt: any) => {
+                if (!opt) return opt;
+                const nextOpt = { ...opt };
+                if (typeof nextOpt.textHtml === 'string') {
+                  nextOpt.textHtml = await this.replaceImagesWithBase64(nextOpt.textHtml, isExam, failedUrls);
+                }
+                if (typeof nextOpt.text === 'string') {
+                  nextOpt.text = await this.replaceImagesWithBase64(nextOpt.text, isExam, failedUrls);
+                }
+                return nextOpt;
+              })
             );
           }
-        }
-      }
-      for (const col of [q.leftColumn, q.rightColumn]) {
-        if (Array.isArray(col)) {
-          for (const entry of col) {
-            if (typeof entry?.textHtml === 'string') {
-              entry.textHtml = await this.replaceImagesWithBase64(
-                entry.textHtml,
-                isExam,
-                failedUrls
-              );
-            }
-            if (typeof entry?.text === 'string') {
-              entry.text = await this.replaceImagesWithBase64(
-                entry.text,
-                isExam,
-                failedUrls
-              );
-            }
+          if (Array.isArray(q.leftColumn)) {
+            q.leftColumn = await Promise.all(
+              q.leftColumn.map(async (entry: any) => {
+                if (!entry) return entry;
+                const next = { ...entry };
+                if (typeof next.textHtml === 'string') {
+                  next.textHtml = await this.replaceImagesWithBase64(next.textHtml, isExam, failedUrls);
+                }
+                if (typeof next.text === 'string') {
+                  next.text = await this.replaceImagesWithBase64(next.text, isExam, failedUrls);
+                }
+                return next;
+              })
+            );
           }
-        }
+          if (Array.isArray(q.rightColumn)) {
+            q.rightColumn = await Promise.all(
+              q.rightColumn.map(async (entry: any) => {
+                if (!entry) return entry;
+                const next = { ...entry };
+                if (typeof next.textHtml === 'string') {
+                  next.textHtml = await this.replaceImagesWithBase64(next.textHtml, isExam, failedUrls);
+                }
+                if (typeof next.text === 'string') {
+                  next.text = await this.replaceImagesWithBase64(next.text, isExam, failedUrls);
+                }
+                return next;
+              })
+            );
+          }
+          if (q.passageData && typeof q.passageData.passageHtml === 'string') {
+            q.passageData = {
+              ...q.passageData,
+              passageHtml: await this.replaceImagesWithBase64(q.passageData.passageHtml, isExam, failedUrls),
+            };
+          }
+          if (typeof q.passageHtml === 'string') {
+            q.passageHtml = await this.replaceImagesWithBase64(q.passageHtml, isExam, failedUrls);
+          }
+          if (typeof q.solutionHtml === 'string') {
+            q.solutionHtml = await this.replaceImagesWithBase64(q.solutionHtml, isExam, failedUrls);
+          }
+          return q;
+        })
+      );
+      for (let i = 0; i < processed.length; i++) {
+        out[start + i] = processed[i];
       }
-      if (q.passageData && typeof q.passageData.passageHtml === 'string') {
-        q.passageData.passageHtml = await this.replaceImagesWithBase64(
-          q.passageData.passageHtml,
-          isExam,
-          failedUrls
-        );
-      }
-      if (typeof q.passageHtml === 'string') {
-        q.passageHtml = await this.replaceImagesWithBase64(
-          q.passageHtml,
-          isExam,
-          failedUrls
-        );
-      }
-      if (typeof q.solutionHtml === 'string') {
-        q.solutionHtml = await this.replaceImagesWithBase64(
-          q.solutionHtml,
-          isExam,
-          failedUrls
-        );
-      }
-      out.push(q);
     }
 
     return { questions: out, failedUrls };

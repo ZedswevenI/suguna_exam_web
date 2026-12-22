@@ -48,22 +48,22 @@ import { PageLoaderComponent } from '../../shared/components/page-loader/page-lo
         </div>
 
         <div class="q-list">
-          <article class="q-card" *ngFor="let q of sections[selectedSection]?.questions || []; let qi = index">
+          <article class="q-card" *ngFor="let q of sections[selectedSection]?.questions || []; let qi = index; trackBy: trackByQuestion">
             <div class="q-head">
               <span class="q-num mono-code">Q{{ qi + 1 }}</span>
             </div>
             <div class="q-body">
-              <div *ngIf="extractPassage(q)" class="passage-box">
+              <div *ngIf="q._passageHtml" class="passage-box">
                 <div class="box-kicker">
                   <i class="fa-regular fa-newspaper"></i>
                   <span>{{ q.passageData?.title || 'PASSAGE' }}</span>
                 </div>
-                <app-latex-html [html]="extractPassage(q)" [fontSize]="14"></app-latex-html>
+                <app-latex-html [html]="q._passageHtml" [fontSize]="14"></app-latex-html>
               </div>
 
-              <app-latex-html [html]="questionStemHtml(q)" [fontSize]="15"></app-latex-html>
+              <app-latex-html [html]="q._stemHtml" [fontSize]="15"></app-latex-html>
 
-              <div *ngIf="q.leftColumn?.length && q.rightColumn?.length" class="table-responsive">
+              <div *ngIf="q._matchRows?.length" class="table-responsive">
                 <table class="table table-bordered table-sm align-middle mb-0">
                   <thead class="table-light">
                     <tr>
@@ -72,7 +72,7 @@ import { PageLoaderComponent } from '../../shared/components/page-loader/page-lo
                     </tr>
                   </thead>
                   <tbody>
-                    <tr *ngFor="let row of matchRows(q)">
+                    <tr *ngFor="let row of q._matchRows; trackBy: trackByIndex">
                       <td>
                         <div class="d-flex gap-2" *ngIf="row.left">
                           <strong>{{ row.left.label || row.left.key || '' }}.</strong>
@@ -121,7 +121,7 @@ import { PageLoaderComponent } from '../../shared/components/page-loader/page-lo
     .tab-count { font-size: 11px; font-weight: 700; opacity: 0.78; }
 
     .q-list { display: flex; flex-direction: column; gap: 14px; }
-    .q-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+    .q-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; content-visibility: auto; contain-intrinsic-size: 260px; }
     .q-head { padding: 10px 18px; border-bottom: 1px solid #eef2f6; background: #fafbfc; }
     .q-num { font-size: 12.5px; font-weight: 700; color: #0f172a; background: #e9edf3; padding: 2px 8px; border-radius: 5px; }
     .q-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
@@ -171,8 +171,14 @@ export class AbsentExamQuestionsComponent implements OnInit {
           (a, b) => Number(a?.sortOrder ?? 0) - Number(b?.sortOrder ?? 0)
         );
         const grouped = new Map<string, any[]>();
-        for (const q of data.questions || []) {
-          const sid = String(q.sectionId || '');
+        for (const rawQ of data.questions || []) {
+          const sid = String(rawQ.sectionId || '');
+          const q = {
+            ...rawQ,
+            _stemHtml: this.questionStemHtml(rawQ),
+            _passageHtml: this.extractPassage(rawQ),
+            _matchRows: this.matchRows(rawQ),
+          };
           if (!grouped.has(sid)) grouped.set(sid, []);
           grouped.get(sid)!.push(q);
         }
@@ -211,5 +217,13 @@ export class AbsentExamQuestionsComponent implements OnInit {
 
   label(i: number): string {
     return String.fromCharCode(65 + i);
+  }
+
+  trackByQuestion(index: number, q: any): string | number {
+    return q?.questionId || q?._id || index;
+  }
+
+  trackByIndex(index: number): number {
+    return index;
   }
 }

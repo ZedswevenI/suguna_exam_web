@@ -115,12 +115,12 @@ export class StorageService {
 
   async getAllEntries(): Promise<Array<{ key: string; value: any }>> {
     const keys = await this.getAllKeys();
-    const results: Array<{ key: string; value: any }> = [];
-    for (const key of keys) {
-      const value = await this.read(key);
-      results.push({ key, value });
-    }
-    return results;
+    return Promise.all(
+      keys.map(async (key) => ({
+        key,
+        value: await this.read(key),
+      }))
+    );
   }
 
   async getStorageSummary(): Promise<StorageItemMeta[]> {

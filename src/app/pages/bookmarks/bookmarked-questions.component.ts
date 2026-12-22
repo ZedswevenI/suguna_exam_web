@@ -106,7 +106,7 @@ interface SubjectTab {
 
           <div class="cards-stack">
             <article
-              *ngFor="let item of filteredBookmarks; let i = index"
+              *ngFor="let item of filteredBookmarks; let i = index; trackBy: trackByBookmark"
               class="q-card"
             >
               <header class="q-head">
@@ -388,6 +388,8 @@ interface SubjectTab {
       border-radius: 14px;
       overflow: hidden;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      content-visibility: auto;
+      contain-intrinsic-size: 280px;
     }
 
     .q-head {
@@ -837,6 +839,10 @@ export class BookmarkedQuestionsComponent implements OnInit {
 
   questionStemHtml(qd: any): string {
     return this.parser.withAttachedImages(qd, qd?.questionHtml || qd?.questionText || '');
+  }
+
+  trackByBookmark(index: number, item: any): string | number {
+    return item?._id || item?.questionId || index;
   }
 
   isCorrectOption(qd: any, opt: any, label: string): boolean {
