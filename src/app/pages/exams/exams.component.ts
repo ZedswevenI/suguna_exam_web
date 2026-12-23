@@ -176,7 +176,7 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
             <div class="ex-metrics tabular-nums">
               <div class="metric-item">
                 <i class="fa-regular fa-clock"></i>
-                <span><strong>{{ exam.duration }}</strong> min</span>
+                <span><strong>{{ effectiveDuration(exam) }}</strong> min</span>
               </div>
               <span class="metric-sep" aria-hidden="true"></span>
               <div class="metric-item">
@@ -288,7 +288,7 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
               <div class="pw-exam-summary">
                 <div class="pw-exam-name">{{ passwordModalExam.examName }}</div>
                 <div class="pw-exam-meta tabular-nums">
-                  <span>{{ passwordModalExam.duration }} min</span>
+                  <span>{{ effectiveDuration(passwordModalExam) }} min</span>
                   <span>&middot;</span>
                   <span>{{ passwordModalExam.totalQuestions }} Qs</span>
                   <span>&middot;</span>
@@ -1188,6 +1188,17 @@ export class ExamsComponent implements OnInit {
     if (exam.canAttempt) return 'open';
     if (exam.isAttempted) return 'attempted';
     return 'closed';
+  }
+
+  effectiveDuration(exam: any): number {
+    const dur = Number(exam?.duration || 0);
+    const startMs = Number(exam?.startTime || 0);
+    const endMs = Number(exam?.endTime || 0);
+    if (startMs > 0 && endMs > startMs) {
+      const windowMins = Math.max(1, Math.round((endMs - startMs) / 60000));
+      if (dur <= 0 || windowMins < dur) return windowMins;
+    }
+    return dur;
   }
 
   private async refreshLocalState(): Promise<void> {

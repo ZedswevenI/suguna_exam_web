@@ -1137,7 +1137,11 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     if (this.isExamMode) {
       this.examTitle = stored.examName || 'Exam';
       this.examCode = stored.examCode || '';
-      this.totalDurationSeconds = Number(stored.duration || 30) * 60;
+      const rawDurSec = Number(stored.duration || 30) * 60;
+      const startMs = Number(stored.startTime || 0);
+      const endMs = Number(stored.endTime || 0);
+      const windowSec = startMs > 0 && endMs > startMs ? Math.floor((endMs - startMs) / 1000) : 0;
+      this.totalDurationSeconds = windowSec > 0 && windowSec < rawDurSec ? windowSec : rawDurSec;
       const instr = stored.instructions || stored.data?.instructions;
       this.instructionsTitle = instr?.title || 'Exam Instructions';
       this.instructionsHtml = instr?.contentHtml || '';
