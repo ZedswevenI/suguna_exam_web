@@ -35,10 +35,15 @@ export class LatexHtmlComponent {
   renderedHtml: SafeHtml = '';
 
   private renderSeq = 0;
+  private lastRaw: string | null = null;
+  private lastIsExam = true;
 
   @Input() set html(value: string | null | undefined) {
-    const seq = ++this.renderSeq;
     const raw = value || '';
+    if (raw === this.lastRaw && this.isExam === this.lastIsExam) return;
+    this.lastRaw = raw;
+    this.lastIsExam = this.isExam;
+    const seq = ++this.renderSeq;
     const rendered = this.parser.renderLatexHtml(raw);
 
     if (!rendered || !/<img\b/i.test(rendered)) {

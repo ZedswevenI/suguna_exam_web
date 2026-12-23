@@ -65,7 +65,7 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
               class="filter-chip"
               [ngClass]="'filter-chip--' + f.key"
               [class.active]="statusFilter === f.key"
-              (click)="statusFilter = f.key"
+              (click)="setStatusFilter(f.key)"
             >
               <i *ngIf="f.key === 'bookmarked'" class="fa-solid fa-bookmark f-bm-icon"></i>
               <span class="f-dot" *ngIf="f.key !== 'all' && f.key !== 'bookmarked'"></span>
@@ -111,11 +111,11 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
             <div *ngIf="filteredAnswers.length === 0" class="state-card">
               <h2>No questions match this filter</h2>
               <p>Switch section tabs or reset your filter to view all questions.</p>
-              <button type="button" class="reset-btn" (click)="statusFilter = 'all'">Show all questions</button>
+              <button type="button" class="reset-btn" (click)="setStatusFilter('all')">Show all questions</button>
             </div>
 
             <article
-              *ngFor="let ans of filteredAnswers"
+              *ngFor="let ans of filteredAnswers; trackBy: trackByAnswer"
               [id]="'review_q_' + ans._globalIndex"
               class="q-card"
               [ngClass]="'q-card--' + statusKey(ans)"
@@ -167,26 +167,26 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
               <!-- Question Body -->
               <div class="q-body">
                 <!-- Passage -->
-                <div *ngIf="extractPassage(ans)" class="passage-box">
+                <div *ngIf="ans._passageHtml" class="passage-box">
                   <div class="box-kicker">
                     <i class="fa-regular fa-newspaper"></i>
                     <span>PASSAGE</span>
                   </div>
                   <div class="latex-reset">
-                    <app-latex-html [html]="extractPassage(ans)" [fontSize]="fontSize - 1"></app-latex-html>
+                    <app-latex-html [html]="ans._passageHtml" [fontSize]="fontSize - 1"></app-latex-html>
                   </div>
                 </div>
 
                 <!-- Stem -->
                 <div class="stem-box latex-reset">
-                  <app-latex-html [html]="questionStemHtml(ans)" [fontSize]="fontSize"></app-latex-html>
+                  <app-latex-html [html]="ans._stemHtml" [fontSize]="fontSize"></app-latex-html>
                 </div>
 
                 <!-- Options -->
                 <div
                   *ngIf="ans.questionOptions?.length"
                   class="options-grid"
-                  [class.options-grid--two]="shouldUseTwoCols(ans)"
+                  [class.options-grid--two]="ans._twoCols"
                 >
                   <div
                     *ngFor="let opt of ans.questionOptions; let oi = index"
@@ -229,13 +229,13 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
                 </div>
 
                 <!-- Worked Solution -->
-                <div *ngIf="extractSolution(ans)" class="sol-box">
+                <div *ngIf="ans._solutionHtml" class="sol-box">
                   <div class="sol-head">
                     <i class="fa-regular fa-lightbulb"></i>
                     <span>Worked Solution</span>
                   </div>
                   <div class="sol-content latex-reset">
-                    <app-latex-html [html]="extractSolution(ans)" [fontSize]="fontSize - 1"></app-latex-html>
+                    <app-latex-html [html]="ans._solutionHtml" [fontSize]="fontSize - 1"></app-latex-html>
                   </div>
                 </div>
               </div>
@@ -580,6 +580,8 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
       overflow: hidden;
       scroll-margin-top: 84px;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      content-visibility: auto;
+      contain-intrinsic-size: 320px;
     }
 
     .q-card--focused {
@@ -1116,6 +1118,28 @@ export class ExamQuestionReviewComponent implements OnInit {
   bookmarkedIds = new Set<string>();
   savingBookmarkIds = new Set<string>();
 
+  // Cached view-model fields (prevents cloning/re-filtering on every CD cycle)
+  allAnswers: any[] = [];
+  sections: Array<{ key: string; name: string; count: number }> = [];
+  activeSectionAnswers: any[] = [];
+  activeSectionMarks: { obtained: string; total: string } = { obtained: '0', total: '0' };
+  visibleFilters: Array<{ key: ReviewFilter; label: string }> = [];
+  filteredAnswers: any[] = [];
+  private filterCounts: Record<ReviewFilter, number> = {
+    all: 0,
+    correct: 0,
+    wrong: 0,
+    partial: 0,
+    skipped: 0,
+    bookmarked: 0,
+  };
+  private sectionPcts: Record<string, number> = {
+    correct: 0,
+    wrong: 0,
+    partial: 0,
+    skipped: 0,
+  };
+
   private readonly allFilters: Array<{ key: ReviewFilter; label: string }> = [
     { key: 'all', label: 'All' },
     { key: 'correct', label: 'Correct' },
@@ -1150,17 +1174,16 @@ export class ExamQuestionReviewComponent implements OnInit {
       }
     }
 
-    this.loadBookmarks();
-    void this.resolveReviewImages();
+    this.rebuildDataCache();
 
     if (typeof state.scrollToIndex === 'number' && state.scrollToIndex >= 0) {
       const targetAns = this.allAnswers.find((a) => a._globalIndex === state.scrollToIndex);
       if (targetAns) {
-        const targetKey = this.resolveSectionKey(targetAns);
-        const secIdx = this.sections.findIndex((s) => s.key === targetKey);
+        const secIdx = this.sections.findIndex((s) => s.key === targetAns._sectionKey);
         if (secIdx >= 0) this.selectedSectionIndex = secIdx;
         this.activeGlobalIndex = state.scrollToIndex;
       }
+      this.rebuildViewCache();
       if (state.scrollToIndex > 0) {
         setTimeout(() => {
           document.getElementById(`review_q_${state.scrollToIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1169,11 +1192,100 @@ export class ExamQuestionReviewComponent implements OnInit {
     } else if (this.activeSectionAnswers.length > 0) {
       this.activeGlobalIndex = this.activeSectionAnswers[0]._globalIndex;
     }
+
+    // Load bookmarks after initial render (images are resolved lazily per visible card by <app-latex-html>)
+    this.loadBookmarks();
   }
 
-  get allAnswers(): any[] {
-    const list: any[] = Array.isArray(this.data?.answers) ? this.data.answers : [];
-    return list.map((a, idx) => ({ ...a, _globalIndex: idx }));
+  private rebuildDataCache(): void {
+    const rawList: any[] = Array.isArray(this.data?.answers) ? this.data.answers : [];
+    const lookup = this.sectionNameLookup;
+    const seen = new Map<string, { name: string; count: number }>();
+
+    this.allAnswers = rawList.map((a, idx) => {
+      const secKey = this.resolveSectionKey(a);
+      const existing = seen.get(secKey);
+      if (existing) {
+        existing.count++;
+      } else {
+        seen.set(secKey, { name: this.resolveSectionName(a, lookup), count: 1 });
+      }
+      return {
+        ...a,
+        _globalIndex: idx,
+        _sectionKey: secKey,
+        _passageHtml: this.extractPassage(a),
+        _stemHtml: this.questionStemHtml(a),
+        _solutionHtml: this.extractSolution(a),
+        _twoCols: this.shouldUseTwoCols(a),
+      };
+    });
+
+    this.sections = Array.from(seen.entries()).map(([key, v]) => ({ key, name: v.name, count: v.count }));
+    if (this.selectedSectionIndex >= this.sections.length) {
+      this.selectedSectionIndex = 0;
+    }
+    this.rebuildViewCache();
+  }
+
+  private rebuildViewCache(): void {
+    const activeSec = this.sections[this.selectedSectionIndex];
+    this.activeSectionAnswers = activeSec
+      ? this.allAnswers.filter((a) => a._sectionKey === activeSec.key)
+      : this.allAnswers;
+
+    let obtained = 0;
+    let total = 0;
+    let correct = 0;
+    let wrong = 0;
+    let partial = 0;
+    let skipped = 0;
+    let bookmarked = 0;
+
+    for (const a of this.activeSectionAnswers) {
+      obtained += Number(a?.marksAwarded || 0);
+      total += Number(a?.positiveMarks || 0);
+      if (this.isBookmarked(a)) bookmarked++;
+      if (a.isSkipped) skipped++;
+      else if (a.isCorrect === true) correct++;
+      else if (a.isCorrect === false) wrong++;
+      else partial++;
+    }
+
+    this.activeSectionMarks = {
+      obtained: obtained.toFixed(1).replace(/\.0$/, ''),
+      total: total.toFixed(1).replace(/\.0$/, ''),
+    };
+    this.filterCounts = {
+      all: this.activeSectionAnswers.length,
+      correct,
+      wrong,
+      partial,
+      skipped,
+      bookmarked,
+    };
+    const denom = this.activeSectionAnswers.length;
+    this.sectionPcts = {
+      correct: denom > 0 ? (correct / denom) * 100 : 0,
+      wrong: denom > 0 ? (wrong / denom) * 100 : 0,
+      partial: denom > 0 ? (partial / denom) * 100 : 0,
+      skipped: denom > 0 ? (skipped / denom) * 100 : 0,
+    };
+
+    this.visibleFilters = this.allFilters.filter((f) => {
+      if (f.key === 'partial') return partial > 0;
+      if (f.key === 'bookmarked') return bookmarked > 0 || this.statusFilter === 'bookmarked';
+      return true;
+    });
+
+    this.filteredAnswers = this.activeSectionAnswers.filter((a) => {
+      if (this.statusFilter === 'correct') return !a.isSkipped && a.isCorrect === true;
+      if (this.statusFilter === 'wrong') return !a.isSkipped && a.isCorrect === false;
+      if (this.statusFilter === 'partial') return !a.isSkipped && a.isCorrect === null;
+      if (this.statusFilter === 'skipped') return !!a.isSkipped;
+      if (this.statusFilter === 'bookmarked') return this.isBookmarked(a);
+      return true;
+    });
   }
 
   private get sectionNameLookup(): Map<string, string> {
@@ -1208,36 +1320,6 @@ export class ExamQuestionReviewComponent implements OnInit {
     return lookup.get(key) || key;
   }
 
-  get sections(): Array<{ key: string; name: string; count: number }> {
-    const lookup = this.sectionNameLookup;
-    const seen = new Map<string, { name: string; count: number }>();
-    for (const a of this.allAnswers) {
-      const key = this.resolveSectionKey(a);
-      const existing = seen.get(key);
-      if (existing) {
-        existing.count++;
-      } else {
-        seen.set(key, { name: this.resolveSectionName(a, lookup), count: 1 });
-      }
-    }
-    return Array.from(seen.entries()).map(([key, v]) => ({ key, name: v.name, count: v.count }));
-  }
-
-  get activeSectionAnswers(): any[] {
-    const activeSec = this.sections[this.selectedSectionIndex];
-    return this.allAnswers.filter((a) => !activeSec || this.resolveSectionKey(a) === activeSec.key);
-  }
-
-  get activeSectionMarks(): { obtained: string; total: string } {
-    let obtained = 0;
-    let total = 0;
-    for (const a of this.activeSectionAnswers) {
-      obtained += Number(a?.marksAwarded || 0);
-      total += Number(a?.positiveMarks || 0);
-    }
-    return { obtained: obtained.toFixed(1).replace(/\.0$/, ''), total: total.toFixed(1).replace(/\.0$/, '') };
-  }
-
   getQuestionId(ans: any): string {
     return String(ans?.questionId || ans?.question?.questionId || '').trim();
   }
@@ -1262,6 +1344,7 @@ export class ExamQuestionReviewComponent implements OnInit {
         this.bookmarkedIds = new Set(
           res.data.map((b: any) => String(b?.questionId || '').trim()).filter(Boolean)
         );
+        this.rebuildViewCache();
       }
     } catch {
       // Silently ignore when offline
@@ -1284,6 +1367,7 @@ export class ExamQuestionReviewComponent implements OnInit {
     } else {
       this.bookmarkedIds.add(questionId);
     }
+    this.rebuildViewCache();
 
     try {
       let res: any;
@@ -1319,48 +1403,29 @@ export class ExamQuestionReviewComponent implements OnInit {
       } else {
         this.bookmarkedIds.delete(questionId);
       }
+      this.rebuildViewCache();
     } finally {
       this.savingBookmarkIds.delete(questionId);
     }
   }
 
-  get visibleFilters(): Array<{ key: ReviewFilter; label: string }> {
-    return this.allFilters.filter((f) => {
-      if (f.key === 'partial') return this.countByFilter('partial') > 0;
-      if (f.key === 'bookmarked') return this.countByFilter('bookmarked') > 0 || this.statusFilter === 'bookmarked';
-      return true;
-    });
-  }
-
   countByFilter(key: ReviewFilter): number {
-    const list = this.activeSectionAnswers;
-    if (key === 'all') return list.length;
-    if (key === 'correct') return list.filter((a) => !a.isSkipped && a.isCorrect === true).length;
-    if (key === 'wrong') return list.filter((a) => !a.isSkipped && a.isCorrect === false).length;
-    if (key === 'partial') return list.filter((a) => !a.isSkipped && a.isCorrect === null).length;
-    if (key === 'bookmarked') return list.filter((a) => this.isBookmarked(a)).length;
-    return list.filter((a) => !!a.isSkipped).length;
+    return this.filterCounts[key] ?? 0;
   }
 
   sectionPct(key: Exclude<ReviewFilter, 'all' | 'bookmarked'>): number {
-    const total = this.activeSectionAnswers.length;
-    return total > 0 ? (this.countByFilter(key) / total) * 100 : 0;
+    return this.sectionPcts[key] ?? 0;
   }
 
-  get filteredAnswers(): any[] {
-    return this.activeSectionAnswers.filter((a) => {
-      if (this.statusFilter === 'correct') return !a.isSkipped && a.isCorrect === true;
-      if (this.statusFilter === 'wrong') return !a.isSkipped && a.isCorrect === false;
-      if (this.statusFilter === 'partial') return !a.isSkipped && a.isCorrect === null;
-      if (this.statusFilter === 'skipped') return !!a.isSkipped;
-      if (this.statusFilter === 'bookmarked') return this.isBookmarked(a);
-      return true;
-    });
+  setStatusFilter(filter: ReviewFilter): void {
+    this.statusFilter = filter;
+    this.rebuildViewCache();
   }
 
   selectSection(index: number): void {
     this.selectedSectionIndex = index;
     this.statusFilter = 'all';
+    this.rebuildViewCache();
     const first = this.activeSectionAnswers[0];
     this.activeGlobalIndex = first ? first._globalIndex : null;
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1371,6 +1436,7 @@ export class ExamQuestionReviewComponent implements OnInit {
     const ensureVisible = this.filteredAnswers.some((a) => a._globalIndex === globalIndex);
     if (!ensureVisible) {
       this.statusFilter = 'all';
+      this.rebuildViewCache();
     }
     setTimeout(() => {
       document.getElementById(`review_q_${globalIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1445,6 +1511,10 @@ export class ExamQuestionReviewComponent implements OnInit {
     return this.parser.withAttachedImages(ans, ans?.questionHtml || ans?.questionText || '');
   }
 
+  trackByAnswer(index: number, ans: any): string | number {
+    return ans?.questionId || ans?.questionNumber || index;
+  }
+
   extractPassage(ans: any): string {
     return ans?.passageHtml || ans?.passageData?.passageHtml || ans?.passage?.passageHtml || ans?.question?.passageHtml || '';
   }
@@ -1462,87 +1532,5 @@ export class ExamQuestionReviewComponent implements OnInit {
     this.router.navigate(['/exam-result', this.examId], {
       state: { examCode: this.examCode, examName: this.examName },
     });
-  }
-
-  private async resolveHtmlImages(html: string): Promise<string> {
-    if (!html || !html.includes('<img')) return html;
-    const matches = Array.from(html.matchAll(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi));
-    if (!matches.length) return html;
-
-    let updated = html;
-    const uniqueUrls = Array.from(
-      new Set(matches.map((m) => m[1]).filter((u) => !!u && !u.startsWith('data:')))
-    );
-    await Promise.all(
-      uniqueUrls.map(async (url) => {
-        const resolved = await this.api.resolveImageSrc(url, true);
-        if (resolved && resolved !== url) {
-          updated = updated.split(url).join(resolved);
-        }
-      })
-    );
-    return updated;
-  }
-
-  private async resolveReviewImages(): Promise<void> {
-    const answers: any[] = Array.isArray(this.data?.answers) ? this.data.answers : [];
-    if (!answers.length) return;
-
-    const updatedAnswers = await Promise.all(
-      answers.map(async (rawAns) => {
-        const ans = { ...rawAns };
-        if (typeof ans.questionHtml === 'string' && ans.questionHtml) {
-          ans.questionHtml = await this.resolveHtmlImages(ans.questionHtml);
-        }
-        if (typeof ans.questionText === 'string' && ans.questionText) {
-          ans.questionText = await this.resolveHtmlImages(ans.questionText);
-        }
-
-        if (Array.isArray(ans.questionOptions)) {
-          ans.questionOptions = await Promise.all(
-            ans.questionOptions.map(async (opt: any) => {
-              const nextOpt = { ...opt };
-              if (typeof nextOpt.textHtml === 'string') {
-                nextOpt.textHtml = await this.resolveHtmlImages(nextOpt.textHtml);
-              } else if (typeof nextOpt.text === 'string') {
-                nextOpt.text = await this.resolveHtmlImages(nextOpt.text);
-              }
-              return nextOpt;
-            })
-          );
-        }
-
-        for (const key of ['solutionHtml', 'solutionText', 'solution', 'passageHtml'] as const) {
-          if (typeof ans[key] === 'string') {
-            ans[key] = await this.resolveHtmlImages(ans[key]);
-          }
-        }
-        if (ans.passage && typeof ans.passage.passageHtml === 'string') {
-          ans.passage = {
-            ...ans.passage,
-            passageHtml: await this.resolveHtmlImages(ans.passage.passageHtml),
-          };
-        }
-        if (ans.passageData && typeof ans.passageData.passageHtml === 'string') {
-          ans.passageData = {
-            ...ans.passageData,
-            passageHtml: await this.resolveHtmlImages(ans.passageData.passageHtml),
-          };
-        }
-        if (ans.question) {
-          const nextQ = { ...ans.question };
-          if (typeof nextQ.passageHtml === 'string') {
-            nextQ.passageHtml = await this.resolveHtmlImages(nextQ.passageHtml);
-          }
-          if (typeof nextQ.solutionHtml === 'string') {
-            nextQ.solutionHtml = await this.resolveHtmlImages(nextQ.solutionHtml);
-          }
-          ans.question = nextQ;
-        }
-        return ans;
-      })
-    );
-
-    this.data = { ...this.data, answers: updatedAnswers };
   }
 }
