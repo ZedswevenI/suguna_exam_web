@@ -6,11 +6,13 @@ import {
   SubjectModel,
 } from '../models/exam.models';
 import { StorageService } from './storage.service';
+import { ApiService } from './api.service';
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   private readonly storage = inject(StorageService);
   private readonly router = inject(Router);
+  private readonly api = inject(ApiService);
 
   currentUser: StudentLoginResponse | null = null;
 
@@ -28,6 +30,12 @@ export class SessionService {
 
   constructor() {
     this.currentUser = this.storage.getUser();
+    this.api.onSessionExpired = () => {
+      this.currentUser = null;
+      this.selectedSubject = null;
+      this.selectedTopic = null;
+      this.selectedSubtopic = null;
+    };
   }
 
   get userData(): StudentUserData | null {
@@ -45,6 +53,10 @@ export class SessionService {
 
   logout(): void {
     this.currentUser = null;
+    this.selectedSubject = null;
+    this.selectedTopic = null;
+    this.selectedSubtopic = null;
+    this.storage.setActiveExamId(null);
     this.storage.clearUser();
     this.router.navigate(['/login']);
   }

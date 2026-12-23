@@ -74,15 +74,20 @@ export class ExamParserService {
   }
 
   withAttachedImages(qJson: any, html: string): string {
-    const rawImgs: any[] = Array.isArray(qJson?.questionImages)
-      ? [...qJson.questionImages]
-      : [];
+    const rawImgs: any[] = [
+      ...(Array.isArray(qJson?.questionImages) ? qJson.questionImages : []),
+      ...(Array.isArray(qJson?.images) ? qJson.images : []),
+    ];
     if (!rawImgs.length) return html;
     rawImgs.sort((a, b) => Number(a?.order ?? 0) - Number(b?.order ?? 0));
-    const urls = rawImgs
-      .map((item) => (typeof item === 'string' ? item : item?.url || ''))
-      .map((u) => String(u).trim())
-      .filter((u) => u.length > 0);
+    const urls = Array.from(
+      new Set(
+        rawImgs
+          .map((item) => (typeof item === 'string' ? item : item?.url || ''))
+          .map((u) => String(u).trim())
+          .filter((u) => u.length > 0)
+      )
+    );
     const extra = urls
       .filter((src) => !html.includes(src))
       .map((src) => `<div class="mt-2"><img src="${src}" alt="question image" /></div>`)
@@ -176,6 +181,26 @@ export class ExamParserService {
               })
             );
           }
+          if (Array.isArray(q.images)) {
+            q.images = await Promise.all(
+              q.images.map(async (item: any) => {
+                const imgUrl = typeof item === 'string' ? item : item?.url;
+                if (
+                  typeof imgUrl === 'string' &&
+                  imgUrl &&
+                  !imgUrl.startsWith('data:') &&
+                  !imgUrl.startsWith('blob:')
+                ) {
+                  const b64 = await this.api.fetchImageAsBase64(imgUrl.replace(/&amp;/g, '&'), isExam);
+                  if (b64) {
+                    return typeof item === 'string' ? b64 : { ...item, url: b64 };
+                  }
+                  failedUrls.push(imgUrl);
+                }
+                return item;
+              })
+            );
+          }
           if (Array.isArray(q.questionOptions)) {
             q.questionOptions = await Promise.all(
               q.questionOptions.map(async (opt: any) => {
@@ -186,6 +211,19 @@ export class ExamParserService {
                 }
                 if (typeof nextOpt.text === 'string') {
                   nextOpt.text = await this.replaceImagesWithBase64(nextOpt.text, isExam, failedUrls);
+                }
+                if (Array.isArray(nextOpt.images)) {
+                  nextOpt.images = await Promise.all(
+                    nextOpt.images.map(async (img: any) => {
+                      const imgUrl = typeof img === 'string' ? img : img?.url;
+                      if (typeof imgUrl === 'string' && imgUrl && !imgUrl.startsWith('data:') && !imgUrl.startsWith('blob:')) {
+                        const b64 = await this.api.fetchImageAsBase64(imgUrl.replace(/&amp;/g, '&'), isExam);
+                        if (b64) return typeof img === 'string' ? b64 : { ...img, url: b64 };
+                        failedUrls.push(imgUrl);
+                      }
+                      return img;
+                    })
+                  );
                 }
                 return nextOpt;
               })
@@ -325,7 +363,18 @@ export class ExamParserService {
 
   private parseOptions(optionsJson: any[]): string[] {
     return (optionsJson || [])
-      .map((opt) => this.stripLatexSpans(opt?.textHtml || opt?.text || ''))
+      .map((opt) => {
+        let html = this.stripLatexSpans(opt?.textHtml || opt?.text || '');
+        if (Array.isArray(opt?.images)) {
+          const extras = opt.images
+            .map((img: any) => (typeof img === 'string' ? img : img?.url || ''))
+            .filter((u: string) => u && !html.includes(u))
+            .map((u: string) => `<div class="mt-1"><img src="${u}" alt="option image" /></div>`)
+            .join('');
+          html = `${html}${extras}`;
+        }
+        return html;
+      })
       .filter((t) => t.length > 0);
   }
 
@@ -358,23 +407,52 @@ export class ExamParserService {
     const subjectLookup = new Map<string, SubjectRef | null>();
     let appearance = 0;
 
+    const sectionSubjectNameMap = new Map<string, string>();
+    const subjectIdNameMap = new Map<string, string>();
+    for (const sec of Array.isArray(examData?.sections) ? examData.sections : []) {
+      const secSubjName =
+        String(sec?.subjectName || sec?.subjectId?.subjectName || sec?.sectionName || '').trim();
+      if (sec?.sectionId && secSubjName) {
+        sectionSubjectNameMap.set(String(sec.sectionId), secSubjName);
+      }
+      if (sec?.subjectId && typeof sec.subjectId === 'object' && sec.subjectId._id && sec.subjectId.subjectName) {
+        subjectIdNameMap.set(String(sec.subjectId._id), String(sec.subjectId.subjectName).trim());
+      } else if (typeof sec?.subjectId === 'string' && secSubjName) {
+        subjectIdNameMap.set(sec.subjectId, secSubjName);
+      }
+    }
+
     questionsJson.forEach((qJson, i) => {
       let subject: SubjectRef | null = null;
       const rawSubject = qJson?.subjectId;
+      const secIdStr = qJson?.sectionId ? String(qJson.sectionId) : '';
+      const fallbackSecName =
+        String(
+          qJson?.subjectName ||
+          (secIdStr ? sectionSubjectNameMap.get(secIdStr) : '') ||
+          qJson?.sectionName ||
+          ''
+        ).trim();
+
       if (rawSubject && typeof rawSubject === 'object') {
+        const sid = String(rawSubject._id ?? 'unknown');
+        const resolvedName =
+          String(rawSubject.subjectName || '').trim() ||
+          subjectIdNameMap.get(sid) ||
+          fallbackSecName ||
+          String(rawSubject.subjectCode || '').trim() ||
+          'General';
+        subject = { id: sid, name: resolvedName };
+      } else if (typeof rawSubject === 'string' && rawSubject.trim()) {
+        const sid = rawSubject.trim();
         subject = {
-          id: String(rawSubject._id ?? 'unknown'),
-          name: String(rawSubject.subjectName ?? 'General'),
+          id: sid,
+          name: subjectIdNameMap.get(sid) || fallbackSecName || 'General',
         };
-      } else if (typeof rawSubject === 'string') {
+      } else if (fallbackSecName) {
         subject = {
-          id: rawSubject,
-          name: String(qJson?.sectionName || 'General'),
-        };
-      } else if (qJson?.sectionName) {
-        subject = {
-          id: String(qJson.sectionId || 'general'),
-          name: String(qJson.sectionName),
+          id: secIdStr || 'general',
+          name: fallbackSecName,
         };
       }
 
@@ -403,7 +481,10 @@ export class ExamParserService {
         passageHtml,
         type: parsedType,
         isInteger: apiType.toLowerCase() === 'integer',
-        options: this.parseOptions(qJson?.questionOptions || []),
+        options:
+          parsedType === 'trueFalse' && !(qJson?.questionOptions || []).length
+            ? ['True', 'False']
+            : this.parseOptions(qJson?.questionOptions || []),
         matchPairs:
           parsedType === 'matchTheFollowing' ? this.parseMatchPairs(qJson) : null,
         minRange: qJson?.numericMin != null ? Number(qJson.numericMin) : null,
@@ -506,7 +587,10 @@ export class ExamParserService {
         passageHtml,
         type: parsedType,
         isInteger: apiType.toLowerCase() === 'integer',
-        options: this.parseOptions(qJson?.questionOptions || []),
+        options:
+          parsedType === 'trueFalse' && !(qJson?.questionOptions || []).length
+            ? ['True', 'False']
+            : this.parseOptions(qJson?.questionOptions || []),
         matchPairs:
           parsedType === 'matchTheFollowing' ? this.parseMatchPairs(qJson) : null,
         minRange: qJson?.numericMin != null ? Number(qJson.numericMin) : null,

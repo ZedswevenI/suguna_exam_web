@@ -25,7 +25,7 @@ interface SubjectTab {
     PageLoaderComponent,
   ],
   template: `
-    <app-shell pageTitle="Bookmarked Questions">
+    <app-shell title="Bookmarked Questions">
       <div class="bm-page">
         <!-- Top Header -->
         <div class="bm-header">
@@ -826,15 +826,44 @@ export class BookmarkedQuestionsComponent implements OnInit {
     });
   }
 
-  extractCorrectAnswer(qd: any): string {
-    if (qd?.correctAnswer != null && String(qd.correctAnswer).trim() !== '') {
-      return String(qd.correctAnswer);
+  private cleanAnswerText(value: any): string {
+    if (value == null) return '';
+    if (Array.isArray(value)) {
+      return value
+        .map((v) => this.cleanAnswerText(v))
+        .filter(Boolean)
+        .join(', ');
     }
+    return String(value)
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  extractCorrectAnswer(qd: any): string {
     const opts: any[] = Array.isArray(qd?.questionOptions) ? qd.questionOptions : [];
-    return opts
-      .map((o, i) => (o?.isCorrect === true ? this.optionLabel(i) : null))
-      .filter(Boolean)
-      .join('; ');
+    const correctLabels = opts
+      .map((o, i) => {
+        if (o?.isCorrect !== true) return null;
+        const key = String(o?.key || '').trim().toUpperCase();
+        return key || this.optionLabel(i);
+      })
+      .filter(Boolean);
+    if (correctLabels.length) return correctLabels.join(', ');
+
+    for (const candidate of [qd?.correctAnswer, qd?.correctAnswerRaw]) {
+      const cleaned = this.cleanAnswerText(candidate);
+      if (cleaned) return cleaned;
+    }
+
+    return '';
   }
 
   questionStemHtml(qd: any): string {
@@ -846,10 +875,12 @@ export class BookmarkedQuestionsComponent implements OnInit {
   }
 
   isCorrectOption(qd: any, opt: any, label: string): boolean {
+    if (opt?.isCorrect === true) return true;
     const correctList = this.extractCorrectAnswer(qd)
-      .split(';')
-      .map((s) => s.trim().toUpperCase());
-    return opt?.isCorrect === true || correctList.includes(label.toUpperCase());
+      .split(/[;,]/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+    return correctList.includes(label.toUpperCase());
   }
 
   private async resolveHtmlImages(html: string, isExam: boolean): Promise<string> {

@@ -233,11 +233,14 @@ import {
                   Enter {{ q.type === 'integer' ? 'Integer' : 'Numerical' }} Answer
                 </label>
                 <input
-                  type="number"
+                  type="text"
+                  [attr.inputmode]="q.type === 'integer' ? 'numeric' : 'decimal'"
+                  autocomplete="off"
                   class="tp-num-input tabular-nums"
-                  [attr.step]="q.type === 'integer' ? '1' : '0.01'"
-                  [(ngModel)]="numericalInput"
-                  (ngModelChange)="onNumericalChange(q, $event)"
+                  [value]="numericalInputText"
+                  (keydown)="onNumericalKeyDown($event, q)"
+                  (input)="onNumericalInput($event, q)"
+                  (paste)="onNumericalPaste($event, q)"
                   placeholder="Type your answer..."
                 />
               </div>
@@ -643,11 +646,12 @@ import {
               <div class="mb-3">
                 <label class="form-label small fw-semibold">Issue Type</label>
                 <select class="form-select" [(ngModel)]="reportIssueType">
-                  <option value="wrong_question">Wrong Question</option>
-                  <option value="wrong_options">Wrong Options</option>
-                  <option value="wrong_answer">Wrong Answer</option>
-                  <option value="image_missing">Image Missing / Unclear</option>
-                  <option value="other">Other</option>
+                  <option value="WRONG_QUESTION">Wrong Question</option>
+                  <option value="WRONG_ANSWER">Wrong Answer</option>
+                  <option value="IMAGE_MISSING">Image Missing / Unclear</option>
+                  <option value="TYPO">Typo / Formatting Error</option>
+                  <option value="OUT_OF_SYLLABUS">Out of Syllabus</option>
+                  <option value="OTHER">Other</option>
                 </select>
               </div>
               <div>
@@ -766,10 +770,12 @@ import {
     .tp-card {
       max-width: 960px; margin: 0 auto;
       background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
-      overflow: hidden; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      min-width: 0;
     }
     .tp-card-head {
       padding: 12px 20px; background: #fafbfc; border-bottom: 1px solid #eef2f6;
+      border-radius: 12px 12px 0 0;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
     }
     .tp-qmeta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -788,16 +794,17 @@ import {
     .tp-icon-btn--bookmarked { background: #fefce8; border-color: #facc15; color: #ca8a04; }
     .tp-icon-btn--report:hover { background: #fef2f2; border-color: #fca5a5; color: #dc2626; }
 
-    .tp-card-body { padding: 22px 24px; }
-    .tp-passage { padding: 14px 16px; margin-bottom: 20px; border-radius: 8px; background: #f8fafc; border-left: 3px solid #121734; }
+    .tp-card-body { padding: 22px 24px; min-width: 0; }
+    .tp-passage { padding: 14px 16px; margin-bottom: 20px; border-radius: 8px; background: #f8fafc; border-left: 3px solid #121734; min-width: 0; overflow-wrap: anywhere; }
     .tp-passage-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; color: #475569; margin-bottom: 6px; }
-    .tp-stem { margin-bottom: 22px; color: #0f172a; line-height: 1.65; }
+    .tp-stem { margin-bottom: 22px; color: #0f172a; line-height: 1.65; min-width: 0; overflow-wrap: anywhere; }
 
-    .tp-options { display: flex; flex-direction: column; gap: 10px; }
+    .tp-options { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
     .option-card {
       cursor: pointer; transition: all 0.12s ease;
       background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
       padding: 13px 16px; display: flex; align-items: flex-start; gap: 12px;
+      min-width: 0; max-width: 100%; overflow-wrap: anywhere;
     }
     .option-card:hover { background: #f8fafc; border-color: #94a3b8; }
     .option-card.selected { background: #eef2ff; border-color: #121734; box-shadow: 0 0 0 1px #121734; }
@@ -827,6 +834,7 @@ import {
     /* Action Footer */
     .tp-card-foot {
       padding: 14px 20px; background: #fafbfc; border-top: 1px solid #eef2f6;
+      border-radius: 0 0 12px 12px;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
     }
     .tp-foot-group { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -958,6 +966,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   correctAnswersMap: Record<string, any> = {};
 
   numericalInput: number | null = null;
+  numericalInputText = '';
   bookmarkedSet = new Set<string>();
 
   showSubmitModal = false;
@@ -985,7 +994,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   private readonly startupGraceMs = 4000;
 
   reportTargetQuestion: Question | null = null;
-  reportIssueType = 'wrong_question';
+  reportIssueType = 'WRONG_QUESTION';
   reportComment = '';
 
   @HostListener('window:beforeunload', ['$event'])
@@ -1093,7 +1102,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       (ctrlOrMeta && key === 'r') ||
       (event.altKey && (key === 'arrowleft' || key === 'arrowright')) ||
       (ctrlOrMeta && event.shiftKey && (key === 'i' || key === 'j' || key === 'c')) ||
-        (ctrlOrMeta && (key === 'u' || key === 'p' || key === 's')) ||
+      (ctrlOrMeta && (key === 'u' || key === 'p' || key === 's')) ||
       (!isEditable && ctrlOrMeta && (key === 'a' || key === 'c' || key === 'x' || key === 'v'))
     ) {
       event.preventDefault();
@@ -1572,6 +1581,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   private syncNumericalInput(): void {
     const q = this.currentQuestion;
     this.numericalInput = q?.numericalAnswer ?? null;
+    this.numericalInputText = q?.numericalAnswer != null ? String(q.numericalAnswer) : '';
   }
 
   optionLabel(idx: number): string {
@@ -1595,14 +1605,95 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     const idx = q.selectedAnswers.indexOf(label);
     if (idx >= 0) q.selectedAnswers.splice(idx, 1);
     else q.selectedAnswers.push(label);
-    q.status = q.selectedAnswers.length > 0 ? 'answered' : 'notAnswered';
+    const hasReview = q.status === 'markedForReview' || q.status === 'answeredAndMarked';
+    q.status = q.selectedAnswers.length > 0
+      ? (hasReview ? 'answeredAndMarked' : 'answered')
+      : (hasReview ? 'markedForReview' : 'notAnswered');
     this.saveProgressNow();
   }
 
+  private sanitizeNumericalText(raw: string, isInteger: boolean): string {
+    let cleaned = String(raw || '').replace(isInteger ? /[^0-9-]/g : /[^0-9.-]/g, '');
+    // Keep leading '-' only
+    const hasLeadingMinus = cleaned.startsWith('-');
+    cleaned = cleaned.replace(/-/g, '');
+    if (hasLeadingMinus) cleaned = '-' + cleaned;
+    if (!isInteger) {
+      const dotIdx = cleaned.indexOf('.');
+      if (dotIdx !== -1) {
+        cleaned = cleaned.slice(0, dotIdx + 1) + cleaned.slice(dotIdx + 1).replace(/\./g, '');
+      }
+    }
+    return cleaned;
+  }
+
+  onNumericalKeyDown(event: KeyboardEvent, q: Question): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const allowedNav = [
+      'Backspace', 'Delete', 'Tab', 'Enter', 'Escape',
+      'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End',
+    ];
+    if (allowedNav.includes(event.key)) return;
+    if (/^[0-9]$/.test(event.key)) return;
+
+    const inputEl = event.target as HTMLInputElement;
+    const val = inputEl?.value || '';
+    const selStart = inputEl?.selectionStart ?? val.length;
+    const selEnd = inputEl?.selectionEnd ?? val.length;
+    const selectedText = val.slice(selStart, selEnd);
+
+    if (event.key === '-' && selStart === 0 && (!val.includes('-') || selectedText.includes('-'))) {
+      return;
+    }
+    if (
+      q.type === 'numerical' &&
+      event.key === '.' &&
+      (!val.includes('.') || selectedText.includes('.'))
+    ) {
+      return;
+    }
+    event.preventDefault();
+  }
+
+  onNumericalInput(event: Event, q: Question): void {
+    const inputEl = event.target as HTMLInputElement;
+    const sanitized = this.sanitizeNumericalText(inputEl.value, q.type === 'integer');
+    if (inputEl.value !== sanitized) {
+      inputEl.value = sanitized;
+    }
+    this.numericalInputText = sanitized;
+    this.onNumericalChange(q, sanitized);
+  }
+
+  onNumericalPaste(event: ClipboardEvent, q: Question): void {
+    event.preventDefault();
+    const pasted = event.clipboardData?.getData('text') || '';
+    const inputEl = event.target as HTMLInputElement;
+    const start = inputEl.selectionStart ?? inputEl.value.length;
+    const end = inputEl.selectionEnd ?? inputEl.value.length;
+    const nextRaw = inputEl.value.slice(0, start) + pasted + inputEl.value.slice(end);
+    const sanitized = this.sanitizeNumericalText(nextRaw, q.type === 'integer');
+    inputEl.value = sanitized;
+    this.numericalInputText = sanitized;
+    this.onNumericalChange(q, sanitized);
+  }
+
   onNumericalChange(q: Question, val: any): void {
-    const num = val === '' || val == null ? null : Number(val);
-    q.numericalAnswer = Number.isFinite(num as number) ? (num as number) : null;
-    q.status = q.numericalAnswer != null ? 'answered' : 'notAnswered';
+    const hasReview = q.status === 'markedForReview' || q.status === 'answeredAndMarked';
+    const str = val == null ? '' : String(val).trim();
+    if (str === '' || str === '-' || str === '.' || str === '-.') {
+      this.numericalInput = null;
+      q.numericalAnswer = null;
+      q.status = hasReview ? 'markedForReview' : 'notAnswered';
+      this.saveProgressNow();
+      return;
+    }
+    const num = Number(str);
+    this.numericalInput = Number.isFinite(num) ? num : null;
+    q.numericalAnswer = Number.isFinite(num) ? num : null;
+    q.status = q.numericalAnswer != null
+      ? (hasReview ? 'answeredAndMarked' : 'answered')
+      : (hasReview ? 'markedForReview' : 'notAnswered');
     this.saveProgressNow();
   }
 
@@ -1618,13 +1709,19 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     else list.push(right);
     q.matchAnswers[left] = list;
     const anySelected = Object.values(q.matchAnswers).some((arr) => arr.length > 0);
-    q.status = anySelected ? 'answered' : 'notAnswered';
+    const hasReview = q.status === 'markedForReview' || q.status === 'answeredAndMarked';
+    q.status = anySelected
+      ? (hasReview ? 'answeredAndMarked' : 'answered')
+      : (hasReview ? 'markedForReview' : 'notAnswered');
     this.saveProgressNow();
   }
 
   onTextChange(q: Question, text: string): void {
     q.textAnswer = text;
-    q.status = text.trim().length > 0 ? 'answered' : 'notAnswered';
+    const hasReview = q.status === 'markedForReview' || q.status === 'answeredAndMarked';
+    q.status = text.trim().length > 0
+      ? (hasReview ? 'answeredAndMarked' : 'answered')
+      : (hasReview ? 'markedForReview' : 'notAnswered');
     this.saveProgressNow();
   }
 
@@ -1659,26 +1756,36 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     }
   }
 
+  private get activeNavCategories(): QuestionCategory[] {
+    return this.selectedSubjectFilter === 'All' ? this.categories : this.visibleCategories;
+  }
+
   get hasPrevious(): boolean {
-    return this.currentQuestionIndex > 0 || this.currentCategoryIndex > 0;
+    const list = this.activeNavCategories;
+    const pos = list.findIndex((c) => c.id === this.currentCategory?.id);
+    return this.currentQuestionIndex > 0 || pos > 0;
   }
 
   get isLastQuestion(): boolean {
     const cat = this.currentCategory;
     if (!cat) return false;
-    return (
-      this.currentCategoryIndex >= this.categories.length - 1 &&
-      this.currentQuestionIndex >= cat.questions.length - 1
-    );
+    const list = this.activeNavCategories;
+    const pos = list.findIndex((c) => c.id === cat.id);
+    return pos >= list.length - 1 && this.currentQuestionIndex >= cat.questions.length - 1;
   }
 
   previousQuestion(): void {
     this.recordTimeForCurrent();
     if (this.currentQuestionIndex > 0) {
       this.currentQuestionIndex--;
-    } else if (this.currentCategoryIndex > 0) {
-      this.currentCategoryIndex--;
-      this.currentQuestionIndex = this.categories[this.currentCategoryIndex].questions.length - 1;
+    } else {
+      const list = this.activeNavCategories;
+      const pos = list.findIndex((c) => c.id === this.currentCategory?.id);
+      if (pos > 0) {
+        const prevCat = list[pos - 1];
+        this.currentCategoryIndex = this.categories.findIndex((c) => c.id === prevCat.id);
+        this.currentQuestionIndex = prevCat.questions.length - 1;
+      }
     }
     this.markCurrentVisited();
     this.syncNumericalInput();
@@ -1692,9 +1799,14 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     if (!cat) return;
     if (this.currentQuestionIndex < cat.questions.length - 1) {
       this.currentQuestionIndex++;
-    } else if (this.currentCategoryIndex < this.categories.length - 1) {
-      this.currentCategoryIndex++;
-      this.currentQuestionIndex = 0;
+    } else {
+      const list = this.activeNavCategories;
+      const pos = list.findIndex((c) => c.id === cat.id);
+      if (pos >= 0 && pos < list.length - 1) {
+        const nextCat = list[pos + 1];
+        this.currentCategoryIndex = this.categories.findIndex((c) => c.id === nextCat.id);
+        this.currentQuestionIndex = 0;
+      }
     }
     this.markCurrentVisited();
     this.syncNumericalInput();
@@ -1712,6 +1824,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     q.textAnswer = '';
     q.status = 'notAnswered';
     this.numericalInput = null;
+    this.numericalInputText = '';
     this.saveProgressNow();
   }
 
@@ -1742,9 +1855,10 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   markForReviewAndNext(): void {
-    this.clearResponse();
     const q = this.currentQuestion;
-    if (q) q.status = 'markedForReview';
+    if (q) {
+      q.status = this.isSkipped(q) ? 'markedForReview' : 'answeredAndMarked';
+    }
     this.goNext();
   }
 
@@ -1771,7 +1885,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       case 'mcqMultiple':
       case 'multiDropdown': return (q.selectedAnswers || []).join(';');
       case 'integer': return q.numericalAnswer != null ? String(Math.round(q.numericalAnswer)) : '';
-      case 'numerical': return q.numericalAnswer != null ? String(Number(q.numericalAnswer.toFixed(2))) : '';
+      case 'numerical': return q.numericalAnswer != null ? String(q.numericalAnswer) : '';
       case 'textType':
       case 'subjective': return q.textAnswer || '';
       case 'matchTheFollowing': {
@@ -1800,7 +1914,12 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       if (this.network.isOnline) {
         try {
           if (this.isExamMode) {
-            await this.api.deleteExamBookmark({ tenantId: user.tenantId, studentId: user.studentId, questionId: q.questionId });
+            await this.api.deleteExamBookmark({
+              tenantId: user.tenantId,
+              studentId: user.studentId,
+              questionId: q.questionId,
+              sourceType: 'mockexam',
+            });
           } else {
             await this.api.removeBookmark({ entiId: user.tenantId, studentId: user.studentId, questionId: q.questionId });
           }
@@ -1811,12 +1930,17 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       if (this.network.isOnline) {
         try {
           if (this.isExamMode) {
+            const rawSubId = String(q.subject?.id || '').trim();
+            const validObjectId = /^[0-9a-fA-F]{24}$/.test(rawSubId) ? rawSubId : null;
             await this.api.createExamBookmark({
               tenantId: user.tenantId,
               examId: this.testKey.replace(/^exam_/, ''),
               studentId: user.studentId,
               admissionNo: user.admissionNo,
               questionId: q.questionId,
+              sourceType: 'mockexam',
+              sectionId: q.sectionId || null,
+              subjectId: validObjectId,
             });
           } else {
             await this.api.bookmarkQuestion({
@@ -1839,24 +1963,29 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     const q = this.reportTargetQuestion;
     const user = this.session.userData;
     if (!q || !user) return;
+    const description = (this.reportComment || '').trim() || `Reported issue: ${this.reportIssueType}`;
     try {
       if (this.isExamMode) {
         await this.api.reportExamQuestion({
           tenantId: user.tenantId,
           examId: this.testKey.replace(/^exam_/, ''),
           studentId: user.studentId,
+          studentName: user.name || user.admissionNo || 'Student',
           admissionNo: user.admissionNo,
           questionId: q.questionId,
+          sourceType: 'mockexam',
           issueType: this.reportIssueType,
-          comment: this.reportComment,
+          description,
         });
       } else {
         await this.api.reportQuestion({
           entiId: user.tenantId,
           studentId: user.studentId,
+          studentName: user.name || user.admissionNo || 'Student',
           questionId: q.questionId,
+          sourceType: 'assignment',
           issueType: this.reportIssueType,
-          comment: this.reportComment,
+          description,
         });
       }
     } catch { }
@@ -1883,18 +2012,18 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
 
     if (this.isExamMode) {
       const payload = this.buildExamPayload();
-      // Always persist pendingSync FIRST so even if browser closes or network drops, nothing is lost
-      await this.storage.save(this.testKey, {
-        ...this.rawData,
-        examPayload: payload,
-        completed: true,
-        pendingSync: true,
-        timestamp: new Date().toISOString(),
-      });
-
       const reachable = await this.network.canReachServer();
       if (!reachable) {
         if (isTimeout) {
+          // Only mark completed/pendingSync on timeout when server is unreachable
+          await this.storage.save(this.testKey, {
+            ...this.rawData,
+            examPayload: payload,
+            completed: true,
+            pendingSync: true,
+            ownerAdmissionNo: this.session.userData?.admissionNo || '',
+            timestamp: new Date().toISOString(),
+          });
           await this.sync.refreshPendingCount();
           this.isCompleted = true;
           this.exitFullscreen();
@@ -1902,7 +2031,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           return;
         }
         this.submitError =
-          'No internet connection. Your answers are safely backed up locally. Reconnect and click Confirm Submit again.';
+        'No internet connection. Your answers are safely saved locally. Reconnect and click Confirm Submit again.';
         return;
       }
 
@@ -1915,6 +2044,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
             ...this.rawData,
             completed: true,
             pendingSync: false,
+            ownerAdmissionNo: this.session.userData?.admissionNo || '',
             syncedAt: new Date().toISOString(),
             timestamp: new Date().toISOString(),
           });
@@ -1931,6 +2061,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           });
         } else {
           this.submitError = res?.message || 'Submission failed. Please try again.';
+          if (isTimeout) this.showSubmitModal = true;
         }
       } catch (err: any) {
         if (err?.status === 409) {
@@ -1938,18 +2069,24 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
             ...this.rawData,
             completed: true,
             pendingSync: false,
+            ownerAdmissionNo: this.session.userData?.admissionNo || '',
             timestamp: new Date().toISOString(),
           });
           await this.storage.remove(this.progressKey);
           this.storage.setActiveExamId(null);
+          await this.sync.refreshPendingCount();
           this.isCompleted = true;
           this.exitFullscreen();
           const examId = this.testKey.replace(/^exam_/, '');
-          this.router.navigate(['/exam-analysis', examId], { replaceUrl: true });
+          this.router.navigate(['/exam-analysis', examId], {
+            replaceUrl: true,
+            state: { examId, examCode: this.examCode, examName: this.examTitle },
+          });
           return;
         }
         this.submitError =
-          err?.error?.message || 'Unable to reach server. Your answers are backed up locally; please retry.';
+        err?.error?.message || 'Unable to reach server. Your answers are saved locally; please retry.';
+        if (isTimeout) this.showSubmitModal = true;
       } finally {
         this.isSubmitting = false;
       }
@@ -1964,7 +2101,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       }));
       const serverBody = {
         testId,
-        subjectId: this.session.selectedSubject?.subjectId || '',
+        subjectId: this.session.selectedSubject?.subjectId || this.rawData?.subjectId || this.rawData?.testJson?.data?.subjectId || '',
         classNo: user?.classNo || 0,
         admissionNo: user?.admissionNo || '',
         entiId: user?.tenantId || '',

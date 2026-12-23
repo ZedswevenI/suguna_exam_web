@@ -1105,8 +1105,8 @@ export class ExamResultComponent implements OnInit {
       );
       if (res?.status === true && res.data) {
         this.data = res.data;
-        this.examName = this.data.examName || this.examName;
-        this.examCode = this.data.examCode || this.examCode;
+        this.examName = this.data.examName || this.data.exam?.examName || this.examName;
+        this.examCode = this.data.examCode || this.data.exam?.examCode || this.examCode;
         this.computeSections();
       } else {
         const msg = String(res?.message || '');
@@ -1124,7 +1124,11 @@ export class ExamResultComponent implements OnInit {
 
   private handleKnownFailure(message: string): boolean {
     const lower = message.toLowerCase();
-    if (lower.includes('result not found') || lower.includes('not visible yet')) {
+    if (lower.includes('not visible yet')) {
+      this.errorMessage = 'Results for this exam have not been published yet. Please check back later.';
+      return true;
+    }
+    if (lower.includes('result not found')) {
       this.router.navigate(['/absent-exam-questions', this.examId], {
         replaceUrl: true,
         state: { examId: this.examId, examCode: this.examCode, examName: this.examName },

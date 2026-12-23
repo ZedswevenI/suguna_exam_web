@@ -95,6 +95,33 @@ textarea {
   color: #ffffff;
 }
 
+.latex-content {
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.latex-content p,
+.latex-content div,
+.latex-content span,
+.latex-content li {
+  max-width: 100%;
+}
+
+.latex-content .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+}
+
+.latex-content pre,
+.latex-content code {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-width: 100%;
+}
+
 .latex-content img {
   max-width: 100%;
   height: auto;
@@ -103,9 +130,11 @@ textarea {
 }
 
 .latex-content table {
+  display: block;
   border-collapse: collapse;
   margin: 8px 0;
   max-width: 100%;
+  overflow-x: auto;
 }
 
 .latex-content td,

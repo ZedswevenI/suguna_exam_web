@@ -141,7 +141,19 @@ export class TopicAssignmentsComponent implements OnInit {
           user.tenantId || ''
         );
         if (res?.status === true) {
-          this.topics = res?.data?.topics || res?.data || [];
+          const raw = res?.data?.subtopicsByTopics;
+          if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+            this.topics = Object.entries(raw).map(([topicName, subtopics]) => ({
+              topicName,
+              subtopics: Array.isArray(subtopics) ? subtopics : [],
+            }));
+          } else {
+            this.topics = Array.isArray(res?.data?.topics)
+              ? res.data.topics
+              : Array.isArray(res?.data)
+              ? res.data
+              : [];
+          }
           await this.storage.save(cacheKey, this.topics);
         } else {
           this.errorMessage = res?.message || 'Failed to load topics';
@@ -166,7 +178,7 @@ export class TopicAssignmentsComponent implements OnInit {
 
   extractTests(sub: any): Array<{ testId: string; label: string; category: string }> {
     const out: Array<{ testId: string; label: string; category: string }> = [];
-    const categories = ['classWork', 'homeWork', 'assignment', 'tests', 'assignments'];
+    const categories = ['test', 'classWork', 'homeWork', 'assignment', 'tests', 'assignments'];
     for (const cat of categories) {
       const arr = sub?.[cat];
       if (Array.isArray(arr)) {

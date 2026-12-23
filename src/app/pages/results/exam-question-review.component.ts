@@ -220,7 +220,7 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
                 <div class="ans-compare">
                   <div class="ans-box" [ngClass]="'ans-box--' + statusKey(ans)">
                     <span class="ans-label">Your Answer</span>
-                    <span class="ans-val mono-code">{{ ans.isSkipped ? 'Not Answered' : (ans.answerRaw || 'Not Answered') }}</span>
+                    <span class="ans-val mono-code">{{ formatUserAnswer(ans) }}</span>
                   </div>
                   <div class="ans-box ans-box--correct">
                     <span class="ans-label">Correct Answer</span>
@@ -1458,23 +1458,77 @@ export class ExamQuestionReviewComponent implements OnInit {
     return String.fromCharCode(65 + idx);
   }
 
+  private cleanAnswerText(value: any): string {
+    if (value == null) return '';
+    if (Array.isArray(value)) {
+      return value
+        .map((v) => this.cleanAnswerText(v))
+        .filter(Boolean)
+        .join(', ');
+    }
+    return String(value)
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  formatUserAnswer(ans: any): string {
+    if (ans?.isSkipped) return 'Not Answered';
+    const cleaned = this.cleanAnswerText(ans?.answerRaw);
+    return cleaned || 'Not Answered';
+  }
+
   extractCorrectAnswer(ans: any): string {
-    const direct = ans?.correctAnswer ?? ans?.correctAnswerRaw;
-    if (direct != null && String(direct).trim() !== '') return String(direct);
-    const opts: any[] = Array.isArray(ans?.questionOptions) ? ans.questionOptions : [];
-    return opts
-      .map((o, i) => (o?.isCorrect === true ? this.optionLabel(i) : null))
-      .filter(Boolean)
-      .join('; ');
+    // 1. Prefer clean option labels (A/B/C/D) when options mark isCorrect
+    const opts: any[] = Array.isArray(ans?.questionOptions)
+      ? ans.questionOptions
+      : Array.isArray(ans?.question?.questionOptions)
+      ? ans.question.questionOptions
+      : [];
+    const correctLabels = opts
+      .map((o, i) => {
+        if (o?.isCorrect !== true) return null;
+        const key = String(o?.key || '').trim().toUpperCase();
+        return key || this.optionLabel(i);
+      })
+      .filter(Boolean);
+    if (correctLabels.length) return correctLabels.join(', ');
+
+    // 2. Check direct fields (handle empty arrays/strings, arrays, and strip HTML/<br>)
+    for (const candidate of [
+      ans?.correctAnswer,
+      ans?.correctAnswerRaw,
+      ans?.question?.correctAnswer,
+      ans?.question?.correctAnswerRaw,
+    ]) {
+      const cleaned = this.cleanAnswerText(candidate);
+      if (cleaned) return cleaned;
+    }
+
+    return '';
   }
 
   isCorrectOption(ans: any, opt: any, label: string): boolean {
-    const correctList = this.extractCorrectAnswer(ans).split(';').map((s) => s.trim().toUpperCase());
-    return opt?.isCorrect === true || correctList.includes(label.toUpperCase());
+    if (opt?.isCorrect === true) return true;
+    const correctList = this.extractCorrectAnswer(ans)
+      .split(/[;,]/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+    return correctList.includes(label.toUpperCase());
   }
 
   isUserOption(ans: any, label: string): boolean {
-    const userList = String(ans?.answerRaw || '').split(';').map((s) => s.trim().toUpperCase());
+    const userList = this.cleanAnswerText(ans?.answerRaw)
+      .split(/[;,]/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
     return userList.includes(label.toUpperCase());
   }
 

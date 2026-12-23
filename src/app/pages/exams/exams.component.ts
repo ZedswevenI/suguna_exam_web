@@ -1202,23 +1202,33 @@ export class ExamsComponent implements OnInit {
   }
 
   private async refreshLocalState(): Promise<void> {
+    const currentAdm = this.session.userData?.admissionNo || '';
     const keys = await this.storage.getAllKeys();
     this.downloadedIds.clear();
     this.completedIds.clear();
     for (const k of keys) {
       if (k.startsWith('exam_') && !k.startsWith('exam_progress_') && !k.startsWith('exam_list_cache_')) {
-        const entry = await this.storage.read<CachedExamEntry>(k);
-        if (entry) {
-          const id = k.replace(/^exam_/, '');
-          this.downloadedIds.add(id);
-          if (entry.completed) this.completedIds.add(id);
+        const entry = await this.storage.read<any>(k);
+        if (!entry) continue;
+        // Prevent shared-PC leakage across different students
+        if (currentAdm && entry.ownerAdmissionNo && entry.ownerAdmissionNo !== currentAdm) {
+          continue;
         }
+        const id = k.replace(/^exam_/, '');
+        this.downloadedIds.add(id);
+        if (entry.completed) this.completedIds.add(id);
       }
     }
     const activeId = this.storage.getActiveExamId();
     if (activeId) {
-      const active = await this.storage.read<CachedExamEntry>(`exam_${activeId}`);
-      this.activeExam = active && !active.completed ? active : null;
+      const active = await this.storage.read<any>(`exam_${activeId}`);
+      const serverExam = this.exams.find((e) => e.examId === activeId);
+      const belongsToOther = currentAdm && active?.ownerAdmissionNo && active.ownerAdmissionNo !== currentAdm;
+      const ended = serverExam ? (serverExam.isAttempted || serverExam.isResultVisible || (!!serverExam.endTime && serverExam.endTime < Date.now())) : false;
+      this.activeExam = active && !active.completed && !belongsToOther && !ended ? active : null;
+      if (!this.activeExam) {
+        this.storage.setActiveExamId(null);
+      }
     } else {
       this.activeExam = null;
     }
@@ -1354,7 +1364,7 @@ export class ExamsComponent implements OnInit {
         return;
       }
 
-      const examData: CachedExamEntry = {
+      const examData: CachedExamEntry & { ownerAdmissionNo?: string } = {
         examId: data.examId,
         examCode: data.examCode,
         examName: data.examName,
@@ -1369,6 +1379,7 @@ export class ExamsComponent implements OnInit {
         sections,
         completed: false,
         timestamp: new Date().toISOString(),
+        ownerAdmissionNo: user.admissionNo || '',
       };
 
       await this.storage.save(`exam_${exam.examId}`, examData);

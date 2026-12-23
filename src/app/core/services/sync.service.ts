@@ -3,12 +3,14 @@ import { BehaviorSubject } from 'rxjs';
 import { ApiService } from './api.service';
 import { NetworkService } from './network.service';
 import { StorageService } from './storage.service';
+import { SessionService } from './session.service';
 
 @Injectable({ providedIn: 'root' })
 export class SyncService {
   private readonly api = inject(ApiService);
   private readonly storage = inject(StorageService);
   private readonly network = inject(NetworkService);
+  private readonly session = inject(SessionService);
 
   private readonly pendingCountSubject = new BehaviorSubject<number>(0);
   readonly pendingCount$ = this.pendingCountSubject.asObservable();
@@ -25,6 +27,7 @@ export class SyncService {
   }
 
   async refreshPendingCount(): Promise<number> {
+    const currentAdm = this.session.userData?.admissionNo || '';
     const keys = await this.storage.getAllKeys();
     let count = 0;
     for (const key of keys) {
@@ -33,6 +36,9 @@ export class SyncService {
       }
       const entry = await this.storage.read(key);
       if (entry?.pendingSync === true && entry?.examPayload) {
+        if (currentAdm && entry.examPayload.admissionNo && entry.examPayload.admissionNo !== currentAdm) {
+          continue;
+        }
         count++;
       }
     }
@@ -44,6 +50,9 @@ export class SyncService {
     if (this.syncing || !this.network.isOnline) {
       return 0;
     }
+    const currentAdm = this.session.userData?.admissionNo || '';
+    if (!currentAdm) return 0;
+
     this.syncing = true;
     let synced = 0;
 
@@ -55,6 +64,10 @@ export class SyncService {
         }
         const entry = await this.storage.read(key);
         if (!entry || entry.pendingSync !== true || !entry.examPayload) continue;
+        // Never submit another student's pending exam with the active student's sessionToken
+        if (entry.examPayload.admissionNo && entry.examPayload.admissionNo !== currentAdm) {
+          continue;
+        }
 
         try {
           const response = await this.api.submitExamResult(entry.examPayload);

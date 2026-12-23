@@ -9,6 +9,7 @@ export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly baseUrl = environment.apiBaseUrl;
+  onSessionExpired?: () => void;
 
   private getSessionMeta(): { sessionToken?: string; admissionNo?: string } {
     try {
@@ -41,6 +42,8 @@ export class ApiService {
     } catch (err: any) {
       if (err?.status === 401 && err?.error?.code === 'SESSION_EXPIRED') {
         localStorage.removeItem('user');
+        localStorage.removeItem('active_exam_id');
+        this.onSessionExpired?.();
         try {
           if (document.fullscreenElement) {
             document.exitFullscreen().catch(() => {});
