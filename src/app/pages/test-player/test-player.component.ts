@@ -8,6 +8,7 @@ import { StorageService } from '../../core/services/storage.service';
 import { NetworkService } from '../../core/services/network.service';
 import { ExamParserService } from '../../core/services/exam-parser.service';
 import { SyncService } from '../../core/services/sync.service';
+import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-message.util';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
 import { CalculatorModalComponent } from './calculator-modal.component';
 import {
@@ -1166,7 +1167,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     try {
       await this.loadPlayer();
     } catch (err: any) {
-      this.loadError = err?.error?.message || err?.message || 'Unable to open the saved exam. Contact the invigilator.';
+      this.loadError = toUserErrorMessage(err, 'Unable to open this exam right now. Please return to the exam list or contact the invigilator.');
       this.exitFullscreen();
     }
   }
@@ -1246,10 +1247,16 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         this.attempt = stored.attempt;
         this.serverOffsetMs = Number(stored.serverOffsetMs) || 0;
       } else {
-        if (!this.network.isOnline) throw new Error('Connect to the exam server before starting this paper.');
+        if (!this.network.isOnline) {
+          this.loadError = 'Please connect to the internet before starting this exam.';
+          this.exitFullscreen();
+          return;
+        }
         const response = await this.api.startExamAttempt(examId, stored.paperAccess);
         if (response?.status !== true || !this.applyServerClock(response.data)) {
-          throw new Error('Unable to confirm your exam start time.');
+          this.loadError = sanitizeApiMessage(response?.message, 'Unable to start your exam right now. Please try again or contact the invigilator.');
+          this.exitFullscreen();
+          return;
         }
         await this.storage.updateExam(examId, {
           attempt: this.attempt, serverOffsetMs: this.serverOffsetMs,
@@ -2173,7 +2180,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           this.bookmarkedSet.delete(q.questionId);
           this.showFeedback('success', 'Bookmark removed.');
         } else {
-          this.showFeedback('error', res?.message || 'Could not remove bookmark.');
+          this.showFeedback('error', sanitizeApiMessage(res?.message, 'Could not remove bookmark. Please try again.'));
         }
       } else {
         const rawSubId = String(q.subject?.id || '').trim();
@@ -2198,11 +2205,11 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           this.bookmarkedSet.add(q.questionId);
           this.showFeedback('success', 'Question bookmarked.');
         } else {
-          this.showFeedback('error', res?.message || 'Could not save bookmark.');
+          this.showFeedback('error', sanitizeApiMessage(res?.message, 'Could not save bookmark. Please try again.'));
         }
       }
     } catch (err: any) {
-      this.showFeedback('error', err?.error?.message || 'Could not update bookmark. Please try again.');
+      this.showFeedback('error', toUserErrorMessage(err, 'Could not update bookmark. Please try again.'));
     } finally {
       this.bookmarkInFlight.delete(q.questionId);
     }
@@ -2262,10 +2269,10 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         this.reportComment = '';
         this.showFeedback('success', 'Report submitted. Thank you.');
       } else {
-        this.reportError = res?.message || 'Could not submit report. Please try again.';
+        this.reportError = sanitizeApiMessage(res?.message, 'Could not submit your report. Please try again.');
       }
     } catch (err: any) {
-      this.reportError = err?.error?.message || err?.message || 'Could not submit report. Please try again.';
+      this.reportError = toUserErrorMessage(err, 'Could not submit your report. Please try again.');
     } finally {
       this.isReporting = false;
     }
@@ -2326,9 +2333,15 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           user?.classNo ||
           0
         );
-        if (!this.ownerScope) throw new Error('Missing student session.');
+        if (!this.ownerScope) {
+          this.submitError = 'Your session has ended. Please sign in again and retry.';
+          this.showSubmitModal = true;
+          return;
+        }
         if (!subjectId || !classNo) {
-          throw new Error('Assignment metadata is missing. Re-open this assignment from the subject list.');
+          this.submitError = 'Some assignment details are missing. Please reopen this assignment from your subject list.';
+          this.showSubmitModal = true;
+          return;
         }
         const answers = this.allQuestions.map((q) => {
           const answerRaw = this.formatAnswerForSubmit(q);
@@ -2362,7 +2375,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         void this.sync.syncPendingExamSubmissions().catch(() => {});
         this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
       } catch (err: any) {
-        this.submitError = err?.message || 'Unable to save assignment submission locally. Keep this tab open.';
+        this.submitError = toUserErrorMessage(err, 'Unable to save your assignment on this device. Please keep this tab open and try again.');
         this.showSubmitModal = true;
       } finally {
         this.isSubmitting = false;

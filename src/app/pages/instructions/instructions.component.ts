@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { StorageService } from '../../core/services/storage.service';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
+import { toUserErrorMessage } from '../../core/utils/error-message.util';
 
 @Component({
   selector: 'app-instructions',
@@ -176,12 +177,15 @@ export class InstructionsComponent implements OnInit {
       if (isExam) {
         const scope = this.storage.scope;
         const data = await this.storage.read(this.testKey, scope);
-        if (!data?.paperAccess || !scope) throw new Error('Open the exam list and download the paper again.');
+        if (!data?.paperAccess || !scope) {
+          this.startError = 'Please go back to the exam list and download this paper again.';
+          return;
+        }
         await this.storage.updateExam(this.testKey.slice(5), { instructionsAccepted: true }, scope);
       }
       await this.router.navigate(['/test-player', this.testKey], { replaceUrl: true });
     } catch (err: any) {
-      this.startError = err?.message || 'Unable to open the saved paper.';
+      this.startError = toUserErrorMessage(err, 'Unable to open this exam right now. Please go back and try again.');
     } finally {
       this.isStarting = false;
     }

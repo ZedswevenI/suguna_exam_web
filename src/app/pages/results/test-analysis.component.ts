@@ -6,6 +6,7 @@ import { distinctUntilChanged, skip } from 'rxjs';
 import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { StorageService } from '../../core/services/storage.service';
 import { SyncService } from '../../core/services/sync.service';
+import { sanitizeApiMessage } from '../../core/utils/error-message.util';
 
 @Component({
   selector: 'app-test-analysis',
@@ -27,7 +28,7 @@ import { SyncService } from '../../core/services/sync.service';
               Submitted &amp; confirmed (Marks: {{ receipt.obtainedMarks ?? 0 }} / {{ receipt.totalMarks ?? 0 }})
             </div>
             <div *ngIf="!isPending && !receipt" class="text-muted small">
-              No server receipt found for this assignment yet.
+              Your submission confirmation has not arrived yet.
             </div>
           </div>
           <div class="d-flex gap-2">
@@ -130,7 +131,9 @@ export class TestAnalysisComponent implements OnInit {
     ]);
     this.rawData = data;
     this.isPending = !!pending;
-    this.pendingError = pending?.error || '';
+    this.pendingError = pending?.error
+      ? sanitizeApiMessage(pending.error, 'We could not send your assignment yet. Please check your connection and tap Retry Upload.')
+      : '';
     this.receipt = !pending ? (data?.receipt || data?.result?.receipt || null) : null;
     this.testName = pending?.testName || data?.testName || data?.testJson?.data?.testName || 'Assignment';
     this.answers = pending?.payload?.answers || data?.result?.answers || [];

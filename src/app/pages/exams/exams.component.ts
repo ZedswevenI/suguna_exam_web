@@ -8,6 +8,7 @@ import { SessionService } from '../../core/services/session.service';
 import { StorageService } from '../../core/services/storage.service';
 import { NetworkService } from '../../core/services/network.service';
 import { ExamParserService } from '../../core/services/exam-parser.service';
+import { toUserErrorMessage, sanitizeApiMessage } from '../../core/utils/error-message.util';
 import { SyncService } from '../../core/services/sync.service';
 import { CachedExamEntry, ExamModel } from '../../core/models/exam.models';
 import { environment } from '../../../environments/environment';
@@ -1141,7 +1142,7 @@ export class ExamsComponent implements OnInit {
           if (hadPending && this.pendingExamIds.size === 0 && this.network.isOnline) {
             void this.fetchExams();
           }
-        }).catch(() => {});
+        }).catch(() => { });
       });
     await Promise.all([this.refreshLocalState(), this.fetchExams()]);
     void this.retryExamSubmissions(false);
@@ -1152,7 +1153,7 @@ export class ExamsComponent implements OnInit {
       await this.sync.syncPendingExamSubmissions(retryRejected);
       await this.refreshLocalState();
     } catch {
-      this.errorMessage = 'Unable to read saved submissions. Keep this browser profile and contact the invigilator.';
+      this.errorMessage = 'Unable to read your saved submissions. Please keep this browser open and contact the invigilator.';
     }
   }
 
@@ -1299,10 +1300,10 @@ export class ExamsComponent implements OnInit {
         this.exams = res.data;
         await this.storage.save(this.examListCacheKey, res.data);
       } else {
-        await this.loadFromCache(res?.message || 'Failed to load exams');
+        await this.loadFromCache(sanitizeApiMessage(res?.message, 'Unable to load exams right now. Please try again.'));
       }
     } catch {
-      await this.loadFromCache('Unable to reach server and no cached exams found.');
+      await this.loadFromCache('Unable to connect right now and no saved exams were found on this device.');
     } finally {
       this.isLoading = false;
     }
@@ -1375,7 +1376,7 @@ export class ExamsComponent implements OnInit {
         this.examPassword.trim()
       );
       if (res?.status !== true || !res.data) {
-        this.downloadError = res?.message || 'Invalid password or failed to download exam.';
+        this.downloadError = sanitizeApiMessage(res?.message, 'Incorrect password or unable to open this exam. Please try again.');
         return;
       }
 
@@ -1423,7 +1424,10 @@ export class ExamsComponent implements OnInit {
       };
 
       const scope = this.storage.scope;
-      if (!scope || !examData.paperAccess) throw new Error('The exam server did not authorize this paper.');
+      if (!scope || !examData.paperAccess) {
+        this.downloadError = 'Unable to open this exam paper right now. Please try again or ask the invigilator for help.';
+        return;
+      }
       await this.storage.saveOnce(`exam_${exam.examId}`, examData, scope);
       this.storage.setActiveExamId(exam.examId);
       await this.refreshLocalState();
@@ -1431,7 +1435,7 @@ export class ExamsComponent implements OnInit {
       this.passwordModalExam = null;
       this.navigateToExam(exam.examId);
     } catch (err: any) {
-      this.downloadError = err?.error?.message || err?.message || 'Failed to download exam.';
+      this.downloadError = toUserErrorMessage(err, 'Unable to download this exam right now. Please check your internet connection and try again.');
     } finally {
       this.downloadingExamId = '';
     }

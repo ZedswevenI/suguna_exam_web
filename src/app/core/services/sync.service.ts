@@ -3,6 +3,7 @@ import { BehaviorSubject } from 'rxjs';
 import { ApiService } from './api.service';
 import { NetworkService } from './network.service';
 import { StorageService } from './storage.service';
+import { toUserErrorMessage } from '../utils/error-message.util';
 
 export interface QueuedExam {
   payload: { examId: string; attemptId: string; answers: unknown[] };
@@ -149,7 +150,7 @@ export class SyncService {
             if ([400, 403, 404, 409, 422].includes(err?.status)) {
               await this.storage.save(key, {
                 ...entry,
-                error: err.error?.message || 'This submission needs an invigilator’s help.',
+                error: toUserErrorMessage(err, 'This submission could not be uploaded automatically. Please ask your invigilator for help.'),
               }, scope);
               changed = true;
             } else {
@@ -173,7 +174,7 @@ export class SyncService {
             if ([400, 403, 404, 409, 422].includes(err?.status)) {
               await this.storage.save(key, {
                 ...entry,
-                error: err.error?.message || 'This assignment submission needs attention.',
+                error: toUserErrorMessage(err, 'This assignment could not be uploaded automatically. Please try again later.'),
               }, scope);
               changed = true;
             } else {

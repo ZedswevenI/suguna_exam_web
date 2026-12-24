@@ -7,6 +7,7 @@ import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { StorageService } from '../../core/services/storage.service';
 import { NetworkService } from '../../core/services/network.service';
+import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-message.util';
 
 @Component({
   selector: 'app-assignments',
@@ -131,22 +132,22 @@ export class AssignmentsComponent implements OnInit {
           this.subjects = res?.data?.subjects || [];
           await this.storage.save('subjects', res);
         } else {
-          this.errorMessage = res?.message || 'Failed to load subjects';
+          this.errorMessage = sanitizeApiMessage(res?.message, 'Unable to load subjects right now. Please try again.');
         }
       } else {
         const cached = await this.storage.read('subjects');
         if (cached?.data?.subjects) {
           this.subjects = cached.data.subjects;
         } else {
-          this.errorMessage = 'No cached subjects available offline.';
+          this.errorMessage = 'You are offline and no saved subjects are available yet. Please connect to the internet and try again.';
         }
       }
-    } catch {
+    } catch (err: any) {
       const cached = await this.storage.read('subjects');
       if (cached?.data?.subjects) {
         this.subjects = cached.data.subjects;
       } else {
-        this.errorMessage = 'Failed to load subjects.';
+        this.errorMessage = toUserErrorMessage(err, 'Unable to load subjects right now. Please try again.');
       }
     } finally {
       this.isLoading = false;

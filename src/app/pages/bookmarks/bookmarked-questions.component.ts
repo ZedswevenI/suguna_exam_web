@@ -7,6 +7,7 @@ import { ExamParserService } from '../../core/services/exam-parser.service';
 import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
+import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-message.util';
 
 interface SubjectTab {
   key: string;
@@ -725,10 +726,10 @@ export class BookmarkedQuestionsComponent implements OnInit {
         void this.resolveBookmarkImages();
       } else {
         this.bookmarks = [];
-        this.errorMsg = res?.message || 'Could not load bookmarked questions.';
+        this.errorMsg = sanitizeApiMessage(res?.message, 'Could not load your saved questions right now. Please try again.');
       }
     } catch (err: any) {
-      this.errorMsg = err?.error?.message || err?.message || 'Network error while loading bookmarks.';
+      this.errorMsg = toUserErrorMessage(err, 'Unable to load your saved questions right now. Please check your connection and try again.');
     } finally {
       this.isLoading = false;
     }
@@ -811,10 +812,10 @@ export class BookmarkedQuestionsComponent implements OnInit {
           this.selectedSubjectKey = 'ALL';
         }
       } else {
-        this.actionError = res?.message || 'Could not remove bookmark. Please try again.';
+        this.actionError = sanitizeApiMessage(res?.message, 'Could not remove bookmark. Please try again.');
       }
     } catch (err: any) {
-      this.actionError = err?.error?.message || err?.message || 'Could not remove bookmark. Check your connection and try again.';
+      this.actionError = toUserErrorMessage(err, 'Could not remove bookmark. Please check your connection and try again.');
     } finally {
       this.removingIds.delete(questionId);
     }

@@ -39,7 +39,7 @@ import { StorageItemMeta, StorageService } from '../../core/services/storage.ser
       <div class="card border-0 shadow-sm rounded-3 p-4">
         <h6 class="fw-bold mb-2">Offline Backup &amp; Sync Health</h6>
         <p class="text-muted small mb-0">
-          All downloaded exam papers, embedded images, in-progress answers, and pending submissions are stored in your browser's IndexedDB so they survive page refreshes and internet disconnections.
+          All downloaded exam papers, images, in-progress answers, and pending submissions are saved safely on this browser so they remain available during page refreshes and internet disconnections.
         </p>
       </div>
     </app-shell>

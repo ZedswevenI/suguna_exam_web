@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
+import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-message.util';
 
 interface SubjectPerf {
   subjectName: string;
@@ -1111,12 +1112,12 @@ export class ExamResultComponent implements OnInit {
       } else {
         const msg = String(res?.message || '');
         if (this.handleKnownFailure(msg)) return;
-        this.errorMessage = msg || 'Failed to load result.';
+        this.errorMessage = sanitizeApiMessage(msg, 'Unable to load your result right now. Please try again.');
       }
     } catch (err: any) {
-      const msg = String(err?.error?.message || err?.message || '');
+      const msg = String(err?.error?.message || '');
       if (this.handleKnownFailure(msg)) return;
-      this.errorMessage = msg || 'Failed to load result.';
+      this.errorMessage = toUserErrorMessage(err, 'Unable to load your result right now. Please try again.');
     } finally {
       this.isLoading = false;
     }

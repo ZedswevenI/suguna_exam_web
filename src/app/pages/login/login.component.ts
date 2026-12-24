@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
+import { toUserErrorMessage, sanitizeApiMessage } from '../../core/utils/error-message.util';
 import { environment } from '../../../environments/environment';
 
 @Component({
@@ -657,11 +658,13 @@ export class LoginComponent implements OnInit {
             : '/exams';
         this.router.navigateByUrl(safeTarget, { replaceUrl: true });
       } else {
-        this.errorMessage = response?.message || 'No active student record found for that number.';
+        this.errorMessage = sanitizeApiMessage(response?.message, 'No active student record was found for that number.');
       }
     } catch (err: any) {
-      this.errorMessage =
-        err?.error?.message || err?.message || 'Unable to reach the exam server. Check your connection.';
+      this.errorMessage = toUserErrorMessage(
+        err,
+        'Unable to sign in right now. Please check your internet connection and try again.'
+      );
     } finally {
       this.isLoading = false;
     }

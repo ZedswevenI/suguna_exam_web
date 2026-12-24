@@ -6,6 +6,7 @@ import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-htm
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
 import { ApiService } from '../../core/services/api.service';
 import { ExamParserService } from '../../core/services/exam-parser.service';
+import { toUserErrorMessage, sanitizeApiMessage } from '../../core/utils/error-message.util';
 
 interface ResponseSection {
   sectionId: string;
@@ -311,10 +312,13 @@ export class ExamResponsesComponent implements OnInit {
           _matchRows: this.buildMatchRows(q),
         }));
       } else {
-        this.errorMessage = res?.message || 'Could not load your submitted responses.';
+        this.errorMessage = sanitizeApiMessage(res?.message, 'Your submitted responses are not available right now. Please try again shortly.');
       }
     } catch (err: any) {
-      this.errorMessage = err?.error?.message || err?.message || 'Could not load your submitted responses.';
+      this.errorMessage = toUserErrorMessage(
+        err,
+        'We could not load your submitted responses right now. Please refresh and try again.'
+      );
     } finally {
       this.isLoading = false;
     }

@@ -5,6 +5,7 @@ import { AppShellComponent } from '../../shared/components/app-shell/app-shell.c
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { ExamParserService } from '../../core/services/exam-parser.service';
+import { toUserErrorMessage, sanitizeApiMessage } from '../../core/utils/error-message.util';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
 
@@ -188,10 +189,10 @@ export class AbsentExamQuestionsComponent implements OnInit {
           questions: grouped.get(String(m.sectionId)) || [],
         }));
       } else {
-        this.errorMessage = res?.message || 'Failed to load question paper.';
+        this.errorMessage = sanitizeApiMessage(res?.message, 'Unable to load the question paper right now.');
       }
     } catch (err: any) {
-      this.errorMessage = err?.message || 'Failed to load question paper.';
+      this.errorMessage = toUserErrorMessage(err, 'Unable to load the question paper right now. Please try again later.');
     } finally {
       this.isLoading = false;
     }

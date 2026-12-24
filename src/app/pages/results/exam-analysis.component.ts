@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
+import { toUserErrorMessage, sanitizeApiMessage } from '../../core/utils/error-message.util';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
 
 interface AnalysisSubjectRow {
@@ -312,10 +313,10 @@ export class ExamAnalysisComponent implements OnInit {
         this.examCode = this.data.examCode || this.examCode;
         this.computeReport();
       } else {
-        this.errorMessage = res?.message || 'Failed to load analysis.';
+        this.errorMessage = sanitizeApiMessage(res?.message, 'Unable to load exam analysis right now. Please try again later.');
       }
     } catch (err: any) {
-      this.errorMessage = err?.error?.message || err?.message || 'Failed to load analysis.';
+      this.errorMessage = toUserErrorMessage(err, 'Unable to load exam analysis right now. Please try again later.');
     } finally {
       this.isLoading = false;
     }

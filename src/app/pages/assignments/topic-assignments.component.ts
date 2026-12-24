@@ -8,6 +8,7 @@ import { StorageService } from '../../core/services/storage.service';
 import { NetworkService } from '../../core/services/network.service';
 import { ExamParserService } from '../../core/services/exam-parser.service';
 import { SyncService } from '../../core/services/sync.service';
+import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-message.util';
 
 @Component({
   selector: 'app-topic-assignments',
@@ -161,22 +162,22 @@ export class TopicAssignmentsComponent implements OnInit {
             this.topics = Array.isArray(res?.data?.topics)
               ? res.data.topics
               : Array.isArray(res?.data)
-              ? res.data
-              : [];
+                ? res.data
+                : [];
           }
           await this.storage.save(cacheKey, this.topics);
         } else {
-          this.errorMessage = res?.message || 'Failed to load topics';
+          this.errorMessage = sanitizeApiMessage(res?.message, 'Unable to load topics right now. Please try again.');
         }
       } else {
         const cached = await this.storage.read<any[]>(cacheKey);
         if (cached) this.topics = cached;
-        else this.errorMessage = 'No cached topics available offline.';
+        else this.errorMessage = 'You are offline and no saved topics are available yet. Please connect to the internet and try again.';
       }
-    } catch {
+    } catch (err: any) {
       const cached = await this.storage.read<any[]>(cacheKey);
       if (cached) this.topics = cached;
-      else this.errorMessage = 'Failed to load topics.';
+      else this.errorMessage = toUserErrorMessage(err, 'Unable to load topics right now. Please try again.');
     } finally {
       this.isLoading = false;
     }
@@ -251,7 +252,7 @@ export class TopicAssignmentsComponent implements OnInit {
         item.testId
       );
       if (res?.status !== true || !res?.data) {
-        this.errorMessage = res?.message || 'Failed to download assignment.';
+        this.errorMessage = sanitizeApiMessage(res?.message, 'Unable to download this assignment right now. Please try again.');
         return;
       }
 
@@ -272,7 +273,7 @@ export class TopicAssignmentsComponent implements OnInit {
       await this.refreshLocalCacheFlags();
       this.router.navigate(['/instructions', testKey]);
     } catch (err: any) {
-      this.errorMessage = err?.error?.message || err?.message || 'Failed to download assignment.';
+      this.errorMessage = toUserErrorMessage(err, 'Unable to download this assignment right now. Please check your connection and try again.');
     } finally {
       this.downloadingTestId = '';
     }
