@@ -63,12 +63,13 @@ import { PageLoaderComponent } from '../../shared/components/page-loader/page-lo
             </ng-template>
           </div>
 
+          <p *ngIf="startError" class="alert alert-danger mx-3" role="alert">{{ startError }}</p>
           <div class="inst-foot">
             <button type="button" class="ui-btn ui-btn--secondary" (click)="onDecline()">
               <i class="fa-solid fa-arrow-left"></i>
               <span>Go Back</span>
             </button>
-            <button type="button" class="ui-btn ui-btn--primary" (click)="onAccept()">
+            <button type="button" class="ui-btn ui-btn--primary" [disabled]="isStarting" (click)="onAccept()">
               <span>I Agree &amp; Start Test</span>
               <i class="fa-solid fa-arrow-right"></i>
             </button>
@@ -120,6 +121,8 @@ export class InstructionsComponent implements OnInit {
   totalQuestions = 0;
   totalMarks = 0;
   isLoading = true;
+  isStarting = false;
+  startError = '';
 
   async ngOnInit(): Promise<void> {
     this.testKey = this.route.snapshot.paramMap.get('testKey') || '';
@@ -153,8 +156,11 @@ export class InstructionsComponent implements OnInit {
   }
 
   async onAccept(): Promise<void> {
+    if (this.isStarting) return;
+    this.isStarting = true;
     const isSEB = /\bSEB\//i.test(navigator.userAgent || '');
-    if (this.testKey.startsWith('exam_') && !isSEB) {
+    const isExam = this.testKey.startsWith('exam_');
+    if (isExam && !isSEB) {
       try {
         const el = document.documentElement as any;
         if (el.requestFullscreen) {
@@ -166,7 +172,19 @@ export class InstructionsComponent implements OnInit {
         // Test player will prompt fullscreen if browser blocked it
       }
     }
-    this.router.navigate(['/test-player', this.testKey], { replaceUrl: true });
+    try {
+      if (isExam) {
+        const scope = this.storage.scope;
+        const data = await this.storage.read(this.testKey, scope);
+        if (!data?.paperAccess || !scope) throw new Error('Open the exam list and download the paper again.');
+        await this.storage.updateExam(this.testKey.slice(5), { instructionsAccepted: true }, scope);
+      }
+      await this.router.navigate(['/test-player', this.testKey], { replaceUrl: true });
+    } catch (err: any) {
+      this.startError = err?.message || 'Unable to open the saved paper.';
+    } finally {
+      this.isStarting = false;
+    }
   }
 
   onDecline(): void {

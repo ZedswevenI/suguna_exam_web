@@ -134,7 +134,7 @@ import { environment } from '../../../environments/environment';
               [disabled]="isLoading"
             >
               <span *ngIf="isLoading" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-              <span>{{ isLoading ? 'Verifying student record...' : 'Continue to Portal' }}</span>
+              <span>{{ isLoading ? 'Signing in…' : 'Continue to Portal' }}</span>
               <i *ngIf="!isLoading" class="fa-solid fa-arrow-right submit-arrow" aria-hidden="true"></i>
             </button>
           </form>
@@ -618,7 +618,7 @@ export class LoginComponent implements OnInit {
     const reason = this.route.snapshot.queryParamMap.get('reason');
     if (reason === 'session_expired') {
       this.session.currentUser = null;
-      this.errorMessage = 'You were logged out because this account logged in on another browser.';
+      this.errorMessage = 'Sign in again to continue. Saved exams will still be available in this browser.';
       return;
     }
     if (this.session.isLoggedIn) {

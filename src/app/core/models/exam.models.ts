@@ -119,6 +119,7 @@ export interface Question {
   sectionId?: string | null;
   sectionSortOrder?: number | null;
   options: string[];
+  optionKeys?: string[];
   matchPairs?: MatchPair[] | null;
   minRange?: number | null;
   maxRange?: number | null;
@@ -171,7 +172,17 @@ export interface ExamProgressBackup {
   leaveAttempts?: number;
   isPaused?: boolean;
   pauseReason?: string;
+  pausePendingSync?: boolean;
+  pausedAtMs?: number;
   questionsState: Record<number, SavedQuestionState>;
+  questionsById?: Record<string, SavedQuestionState>;
+}
+
+export interface WebExamAttempt {
+  attemptId: string;
+  startedAt: number;
+  deadline: number;
+  serverTime: number;
 }
 
 export interface CachedExamEntry {
@@ -184,13 +195,14 @@ export interface CachedExamEntry {
   startTime: number;
   endTime: number;
   calculatorType?: string;
+  paperAccess?: string;
+  instructionsAccepted?: boolean;
+  attempt?: WebExamAttempt;
+  serverOffsetMs?: number;
   instructions?: { title?: string; contentHtml?: string } | null;
   questions: any[];
   sections: any[];
   completed: boolean;
-  pendingSync?: boolean;
-  examPayload?: any;
-  syncedAt?: string;
   timestamp: string;
 }
 

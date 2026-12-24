@@ -69,6 +69,10 @@ interface SubjectTab {
 
         <app-page-loader *ngIf="isLoading" label="Loading bookmarked questions..."></app-page-loader>
 
+        <div *ngIf="actionError" class="alert alert-danger py-2 px-3 small mb-3" role="alert">
+          {{ actionError }}
+        </div>
+
         <!-- Error State -->
         <div *ngIf="!isLoading && errorMsg" class="empty-card">
           <i class="fa-solid fa-triangle-exclamation empty-icon empty-icon--warn"></i>
@@ -141,7 +145,9 @@ interface SubjectTab {
 
               <div class="q-body">
                 <div *ngIf="!item.questionDetails" class="missing-q">
-                  Question details are no longer available for ID <code>{{ item.questionId }}</code>.
+                  {{ item.sourceType === 'mockexam'
+                    ? 'Question details and solutions will appear after this exam result is published.'
+                    : 'Question details are no longer available for ID ' }}<code *ngIf="item.sourceType !== 'mockexam'">{{ item.questionId }}</code>
                 </div>
 
                 <ng-container *ngIf="item.questionDetails as qd">
@@ -680,6 +686,7 @@ export class BookmarkedQuestionsComponent implements OnInit {
   bookmarks: any[] = [];
   isLoading = false;
   errorMsg = '';
+  actionError = '';
   selectedSubjectKey = 'ALL';
   fontSize = 15;
   removingIds = new Set<string>();
@@ -785,6 +792,7 @@ export class BookmarkedQuestionsComponent implements OnInit {
     if (this.removingIds.has(questionId)) return;
 
     this.removingIds.add(questionId);
+    this.actionError = '';
     try {
       const res = await this.api.deleteExamBookmark({
         tenantId: user.tenantId,
@@ -802,7 +810,11 @@ export class BookmarkedQuestionsComponent implements OnInit {
         ) {
           this.selectedSubjectKey = 'ALL';
         }
+      } else {
+        this.actionError = res?.message || 'Could not remove bookmark. Please try again.';
       }
+    } catch (err: any) {
+      this.actionError = err?.error?.message || err?.message || 'Could not remove bookmark. Check your connection and try again.';
     } finally {
       this.removingIds.delete(questionId);
     }

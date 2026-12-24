@@ -41,11 +41,12 @@ export class StorageService {
   // ── Fast synchronous localStorage helpers (session / active flags) ────────
 
   saveUser(data: StudentLoginResponse): void {
-    localStorage.setItem('user', JSON.stringify(data));
+    sessionStorage.setItem('web_exam_user', JSON.stringify(data));
+    localStorage.removeItem('user');
   }
 
   getUser(): StudentLoginResponse | null {
-    const raw = localStorage.getItem('user');
+    const raw = sessionStorage.getItem('web_exam_user');
     if (!raw) return null;
     try {
       return JSON.parse(raw) as StudentLoginResponse;
@@ -55,75 +56,180 @@ export class StorageService {
   }
 
   clearUser(): void {
-    localStorage.removeItem('user');
+    sessionStorage.removeItem('web_exam_user');
   }
 
   get isLoggedIn(): boolean {
     return !!this.getUser()?.data;
   }
 
+  get scope(): string | null {
+    const user = this.getUser()?.data;
+    if (!user?.tenantId || !user.admissionNo) return null;
+    return `student/${encodeURIComponent(user.tenantId)}/${encodeURIComponent(user.admissionNo)}/`;
+  }
+
   setActiveExamId(examId: string | null): void {
+    const scope = this.scope;
+    if (!scope) return;
     if (examId) {
-      localStorage.setItem('active_exam_id', examId);
+      localStorage.setItem(`${scope}active_exam_id`, examId);
     } else {
-      localStorage.removeItem('active_exam_id');
+      localStorage.removeItem(`${scope}active_exam_id`);
     }
   }
 
   getActiveExamId(): string | null {
-    return localStorage.getItem('active_exam_id');
+    const scope = this.scope;
+    return scope ? localStorage.getItem(`${scope}active_exam_id`) : null;
   }
 
   // ── IndexedDB async KV store (large papers, base64 images, progress) ─────
 
-  async save(key: string, value: any): Promise<void> {
+  async save(key: string, value: any, scope = this.scope): Promise<void> {
+    if (!scope) throw new Error('Sign in to save your work.');
     const db = await this.openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(value, key);
+      tx.objectStore(STORE_NAME).put(value, scope + key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
   }
 
-  async read<T = any>(key: string): Promise<T | null> {
+  async read<T = any>(key: string, scope = this.scope): Promise<T | null> {
+    if (!scope) return null;
     const db = await this.openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).get(key);
+      const req = tx.objectStore(STORE_NAME).get(scope + key);
       req.onsuccess = () => resolve((req.result as T) ?? null);
       req.onerror = () => reject(req.error);
     });
   }
 
-  async remove(key: string): Promise<void> {
+  async remove(key: string, scope = this.scope): Promise<void> {
+    if (!scope) return;
     const db = await this.openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(key);
+      tx.objectStore(STORE_NAME).delete(scope + key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
   }
 
-  async getAllKeys(): Promise<string[]> {
+  async getAllKeys(scope = this.scope): Promise<string[]> {
+    if (!scope) return [];
     const db = await this.openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).getAllKeys();
-      req.onsuccess = () => resolve((req.result as string[]) || []);
+      const req = tx.objectStore(STORE_NAME).getAllKeys(IDBKeyRange.bound(scope, scope + '\uffff'));
+      req.onsuccess = () => resolve((req.result as string[]).map((key) => key.slice(scope.length)));
       req.onerror = () => reject(req.error);
     });
   }
 
   async getAllEntries(): Promise<Array<{ key: string; value: any }>> {
-    const keys = await this.getAllKeys();
+    const scope = this.scope;
+    const keys = await this.getAllKeys(scope);
     return Promise.all(
       keys.map(async (key) => ({
         key,
-        value: await this.read(key),
+        value: await this.read(key, scope),
       }))
     );
+  }
+
+  async saveOnce<T>(key: string, value: T, scope: string): Promise<T> {
+    const db = await this.openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const request = store.get(scope + key);
+      let saved: T;
+      request.onsuccess = () => {
+        saved = request.result ?? value;
+        if (request.result == null) store.add(value, scope + key);
+      };
+      tx.oncomplete = () => resolve(saved);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  async updateExam(examId: string, changes: Record<string, unknown>, scope: string): Promise<void> {
+    const db = await this.openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const key = scope + 'exam_' + examId;
+      const request = store.get(key);
+      request.onsuccess = () => {
+        if (request.result) store.put({ ...request.result, ...changes }, key);
+        else tx.abort();
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error || new Error('The saved exam is no longer available.'));
+    });
+  }
+
+  async confirmSubmission(examId: string, receipt: { attemptId: string; resultId: string }, scope: string): Promise<void> {
+    const db = await this.openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const paperKey = scope + 'exam_' + examId;
+      const request = store.get(paperKey);
+      request.onsuccess = () => {
+        if (request.result) store.put({ ...request.result, completed: true, receipt }, paperKey);
+        store.delete(scope + 'exam_progress_' + receipt.attemptId);
+        store.delete(scope + 'exam_submission_' + examId);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    if (this.scope === scope && this.getActiveExamId() === examId) this.setActiveExamId(null);
+  }
+
+  async confirmAssignmentSubmission(
+    testId: string,
+    receipt: { assignmentResultId: string; testId: string; numberOfReattempts: number; obtainedMarks?: number; totalMarks?: number; correctCount?: number; wrongCount?: number; skippedCount?: number; cgpa?: number; completedAt?: number },
+    answers: unknown[],
+    scope: string
+  ): Promise<void> {
+    const db = await this.openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const paperKey = scope + 'test_' + testId;
+      const request = store.get(paperKey);
+      request.onsuccess = () => {
+        if (request.result) {
+          store.put({
+            ...request.result,
+            completed: true,
+            pendingSync: false,
+            receipt,
+            result: { answers, receipt },
+            syncedAt: new Date().toISOString(),
+          }, paperKey);
+        }
+        store.delete(scope + 'test_progress_' + testId);
+        store.delete(scope + 'assignment_submission_' + testId);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  isProtectedKey(key: string): boolean {
+    const activeExam = this.getActiveExamId();
+    return key.startsWith('exam_submission_')
+      || key.startsWith('assignment_submission_')
+      || key.startsWith('exam_progress_')
+      || key.startsWith('test_progress_')
+      || (!!activeExam && key === `exam_${activeExam}`);
   }
 
   async getStorageSummary(): Promise<StorageItemMeta[]> {
@@ -140,6 +246,12 @@ export class StorageService {
       if (key.startsWith('exam_progress_') || key.startsWith('test_progress_')) {
         type = 'progress';
         title = `Backup Progress (${key.replace('exam_progress_', '').replace('test_progress_', '')})`;
+      } else if (key.startsWith('exam_submission_')) {
+        type = 'exam';
+        title = value?.examName || 'Saved exam submission';
+      } else if (key.startsWith('assignment_submission_')) {
+        type = 'assignment';
+        title = value?.testName || 'Saved assignment submission';
       } else if (key.startsWith('exam_') && !key.startsWith('exam_list_cache_')) {
         type = 'exam';
         title = value?.examName || value?.examCode || key;
@@ -162,13 +274,21 @@ export class StorageService {
   }
 
   async clearAllExceptUser(): Promise<void> {
+    const scope = this.scope;
+    if (!scope) return;
     const db = await this.openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).clear();
+      const request = tx.objectStore(STORE_NAME).openCursor(IDBKeyRange.bound(scope, scope + '\uffff'));
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        const key = String(cursor.key).slice(scope.length);
+        if (!this.isProtectedKey(key)) cursor.delete();
+        cursor.continue();
+      };
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    localStorage.removeItem('active_exam_id');
   }
 }

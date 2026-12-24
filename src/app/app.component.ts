@@ -55,8 +55,8 @@ export class AppComponent implements OnInit, OnDestroy {
   isNavigating = false;
 
   ngOnInit(): void {
-    this.sync.refreshPendingCount();
-    this.sync.syncPendingExamSubmissions();
+    void this.sync.refreshPendingCount().catch(() => {});
+    void this.sync.syncPendingExamSubmissions().catch(() => {});
 
     this.sub = this.router.events.subscribe((event) => {
       if (event instanceof NavigationStart) {

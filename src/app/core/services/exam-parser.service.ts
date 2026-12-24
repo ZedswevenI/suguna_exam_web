@@ -36,7 +36,7 @@ export class ExamParserService {
 
   renderLatexHtml(html: string): string {
     if (!html) return '';
-    let out = this.stripLatexSpans(html);
+    let out = this.sanitizeHtml(this.stripLatexSpans(html));
 
     // Block display math: $$ ... $$ and \[ ... \]
     out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) =>
@@ -55,6 +55,40 @@ export class ExamParserService {
     );
 
     return out;
+  }
+
+  private sanitizeHtml(raw: string): string {
+    if (!raw || typeof DOMParser === 'undefined') return raw;
+    try {
+      const doc = new DOMParser().parseFromString(raw, 'text/html');
+      const blocked = doc.querySelectorAll('script, iframe, object, embed, form, style, link, meta, base');
+      blocked.forEach((el) => el.remove());
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT);
+      let node = walker.nextNode() as Element | null;
+      while (node) {
+        const attrs = Array.from(node.attributes);
+        for (const attr of attrs) {
+          const name = attr.name.toLowerCase();
+          const val = attr.value.trim();
+          if (name.startsWith('on') || name === 'srcdoc') {
+            node.removeAttribute(attr.name);
+            continue;
+          }
+          if ((name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action')
+              && /^(?:javascript|vbscript):/i.test(val.replace(/[\s\u0000-\u001f]+/g, ''))) {
+            node.removeAttribute(attr.name);
+            continue;
+          }
+          if (name === 'src' && /^data:/i.test(val) && !/^data:image\/(?:png|jpe?g|webp|gif|bmp|avif|svg\+xml);base64,/i.test(val)) {
+            node.removeAttribute(attr.name);
+          }
+        }
+        node = walker.nextNode() as Element | null;
+      }
+      return doc.body.innerHTML;
+    } catch {
+      return raw.replace(/<script[\s\S]*?<\/script>/gi, '');
+    }
   }
 
   private tryKatex(tex: string, displayMode: boolean): string {
@@ -126,7 +160,10 @@ export class ExamParserService {
 
     const results = await Promise.all(
       Array.from(toFetch.entries()).map(async ([rawUrl, cleanUrl]) => {
-        const b64 = await this.api.fetchImageAsBase64(cleanUrl, isExam);
+        let b64 = await this.api.fetchImageAsBase64(cleanUrl, isExam);
+        if (!b64) {
+          b64 = await this.api.fetchImageAsBase64(cleanUrl, isExam);
+        }
         return { rawUrl, cleanUrl, b64 };
       })
     );
@@ -361,21 +398,26 @@ export class ExamParserService {
     }
   }
 
-  private parseOptions(optionsJson: any[]): string[] {
-    return (optionsJson || [])
-      .map((opt) => {
-        let html = this.stripLatexSpans(opt?.textHtml || opt?.text || '');
-        if (Array.isArray(opt?.images)) {
-          const extras = opt.images
-            .map((img: any) => (typeof img === 'string' ? img : img?.url || ''))
-            .filter((u: string) => u && !html.includes(u))
-            .map((u: string) => `<div class="mt-1"><img src="${u}" alt="option image" /></div>`)
-            .join('');
-          html = `${html}${extras}`;
-        }
-        return html;
-      })
-      .filter((t) => t.length > 0);
+  private parseOptionsWithKeys(optionsJson: any[]): { options: string[]; optionKeys: string[] } {
+    const options: string[] = [];
+    const optionKeys: string[] = [];
+    (optionsJson || []).forEach((opt, idx) => {
+      let html = this.stripLatexSpans(opt?.textHtml || opt?.text || '');
+      if (Array.isArray(opt?.images)) {
+        const extras = opt.images
+          .map((img: any) => (typeof img === 'string' ? img : img?.url || ''))
+          .filter((u: string) => u && !html.includes(u))
+          .map((u: string) => `<div class="mt-1"><img src="${u}" alt="option image" /></div>`)
+          .join('');
+        html = `${html}${extras}`;
+      }
+      if (html.length > 0) {
+        options.push(html);
+        const rawKey = String(opt?.key || '').trim().toUpperCase();
+        optionKeys.push(rawKey || String.fromCharCode(65 + idx));
+      }
+    });
+    return { options, optionKeys };
   }
 
   private parseMatchPairs(qJson: any): MatchPair[] | null {
@@ -464,6 +506,11 @@ export class ExamParserService {
         ? this.stripLatexSpans(qJson.passageHtml)
         : null;
 
+      const parsedOpts =
+        parsedType === 'trueFalse' && !(qJson?.questionOptions || []).length
+          ? { options: ['True', 'False'], optionKeys: ['TRUE', 'FALSE'] }
+          : this.parseOptionsWithKeys(qJson?.questionOptions || []);
+
       const question: Question = {
         questionId: String(qJson?.questionId || ''),
         number: i + 1,
@@ -481,10 +528,8 @@ export class ExamParserService {
         passageHtml,
         type: parsedType,
         isInteger: apiType.toLowerCase() === 'integer',
-        options:
-          parsedType === 'trueFalse' && !(qJson?.questionOptions || []).length
-            ? ['True', 'False']
-            : this.parseOptions(qJson?.questionOptions || []),
+        options: parsedOpts.options,
+        optionKeys: parsedOpts.optionKeys,
         matchPairs:
           parsedType === 'matchTheFollowing' ? this.parseMatchPairs(qJson) : null,
         minRange: qJson?.numericMin != null ? Number(qJson.numericMin) : null,
@@ -573,6 +618,11 @@ export class ExamParserService {
         ? this.stripLatexSpans(qJson.passageHtml)
         : null;
 
+      const parsedAsgOpts =
+        parsedType === 'trueFalse' && !(qJson?.questionOptions || []).length
+          ? { options: ['True', 'False'], optionKeys: ['TRUE', 'FALSE'] }
+          : this.parseOptionsWithKeys(qJson?.questionOptions || []);
+
       const question: Question = {
         questionId: String(qJson?.questionId || ''),
         number: i + 1,
@@ -587,10 +637,8 @@ export class ExamParserService {
         passageHtml,
         type: parsedType,
         isInteger: apiType.toLowerCase() === 'integer',
-        options:
-          parsedType === 'trueFalse' && !(qJson?.questionOptions || []).length
-            ? ['True', 'False']
-            : this.parseOptions(qJson?.questionOptions || []),
+        options: parsedAsgOpts.options,
+        optionKeys: parsedAsgOpts.optionKeys,
         matchPairs:
           parsedType === 'matchTheFollowing' ? this.parseMatchPairs(qJson) : null,
         minRange: qJson?.numericMin != null ? Number(qJson.numericMin) : null,

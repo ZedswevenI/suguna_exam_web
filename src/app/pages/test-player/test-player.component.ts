@@ -17,6 +17,7 @@ import {
   QuestionStatus,
   SavedQuestionState,
   SubjectRef,
+  WebExamAttempt,
 } from '../../core/models/exam.models';
 
 @Component({
@@ -36,7 +37,7 @@ import {
             [class.tp-status--offline]="!(network.online$ | async)"
           >
             <span class="tp-status-dot"></span>
-            <span>{{ (network.online$ | async) ? 'Online · Auto-saved' : 'Offline · Saving Locally' }}</span>
+            <span>{{ (network.online$ | async) ? 'Online' : 'Offline · Saving locally' }}</span>
           </span>
         </div>
 
@@ -100,6 +101,13 @@ import {
           </button>
         </div>
       </header>
+
+      <div *ngIf="progressSaveError" class="alert alert-danger m-2" role="alert">
+        {{ progressSaveError }}
+      </div>
+      <div *ngIf="actionFeedback" class="alert mx-2 my-1 py-2 small" [ngClass]="actionFeedback.type === 'error' ? 'alert-danger' : 'alert-success'" role="status">
+        {{ actionFeedback.text }}
+      </div>
 
       <!-- Persistent Malpractice Alert Strip (visible to invigilators even after returning to fullscreen) -->
       <div *ngIf="isExamMode && leaveAttempts > 0"
@@ -200,11 +208,11 @@ import {
                 <div
                   *ngFor="let opt of q.options; let oi = index"
                   class="option-card"
-                  [class.selected]="q.selectedAnswer === optionLabel(oi)"
+                  [class.selected]="q.selectedAnswer === optionKey(q, oi)"
                   role="button"
-                  (click)="selectSingleOption(q, optionLabel(oi))"
+                  (click)="selectSingleOption(q, optionKey(q, oi))"
                 >
-                  <div class="option-badge mono-code">{{ optionLabel(oi) }}</div>
+                  <div class="option-badge mono-code">{{ optionDisplayLabel(q, oi) }}</div>
                   <div class="flex-grow-1 min-w-0">
                     <app-latex-html [html]="opt" [fontSize]="fontSize - 1" [isExam]="isExamMode"></app-latex-html>
                   </div>
@@ -216,11 +224,11 @@ import {
                 <div
                   *ngFor="let opt of q.options; let oi = index"
                   class="option-card"
-                  [class.selected]="isMultiSelected(q, optionLabel(oi))"
+                  [class.selected]="isMultiSelected(q, optionKey(q, oi))"
                   role="button"
-                  (click)="toggleMultiOption(q, optionLabel(oi))"
+                  (click)="toggleMultiOption(q, optionKey(q, oi))"
                 >
-                  <div class="option-badge mono-code">{{ optionLabel(oi) }}</div>
+                  <div class="option-badge mono-code">{{ optionDisplayLabel(q, oi) }}</div>
                   <div class="flex-grow-1 min-w-0">
                     <app-latex-html [html]="opt" [fontSize]="fontSize - 1" [isExam]="isExamMode"></app-latex-html>
                   </div>
@@ -584,7 +592,7 @@ import {
                 {{ pauseReason || 'You left the exam screen multiple times.' }}
               </p>
               <p class="small mb-4" style="color: #374151; line-height: 1.55;">
-                Your timer is stopped and all your answers are safely saved. Please notify an invigilator — only staff can resume your exam from the Academic Portal.
+                Your answers are safely saved. Answering is locked until an invigilator resumes your exam from the Academic Portal. Note that your exam deadline continues according to exam policy.
               </p>
               <div class="mb-4">
                 <span class="px-4 py-2 rounded-pill d-inline-flex align-items-center gap-2 fw-bold"
@@ -656,12 +664,18 @@ import {
               </div>
               <div>
                 <label class="form-label small fw-semibold">Comment</label>
-                <textarea class="form-control" rows="3" [(ngModel)]="reportComment" placeholder="Describe the issue..."></textarea>
+                <textarea class="form-control" rows="3" [(ngModel)]="reportComment" [disabled]="isReporting" placeholder="Describe the issue..."></textarea>
+              </div>
+              <div *ngIf="reportError" class="alert alert-danger py-2 small mt-3 mb-0" role="alert">
+                {{ reportError }}
               </div>
             </div>
             <div class="modal-footer border-0">
-              <button class="btn btn-light" (click)="reportTargetQuestion = null">Cancel</button>
-              <button class="btn btn-danger" (click)="submitReport()">Submit Report</button>
+              <button class="btn btn-light" [disabled]="isReporting" (click)="closeReportModal()">Cancel</button>
+              <button class="btn btn-danger" [disabled]="isReporting" (click)="submitReport()">
+                <span *ngIf="isReporting" class="spinner-border spinner-border-sm me-1"></span>
+                {{ isReporting ? 'Submitting...' : 'Submit Report' }}
+              </button>
             </div>
           </div>
         </div>
@@ -670,8 +684,14 @@ import {
 
     <ng-template #loadingTpl>
       <div class="vh-100 d-flex flex-column align-items-center justify-content-center" style="background: #f4f6f9;">
-        <div class="spinner-border" style="color: #121734;"></div>
-        <div class="mt-3 fw-semibold" style="color: #334155; font-size: 14px;">Preparing exam environment...</div>
+        <ng-container *ngIf="loadError; else preparing">
+          <p class="alert alert-warning mx-3" role="alert">{{ loadError }}</p>
+          <button type="button" class="btn btn-primary" (click)="backToExamList()">Back to exams</button>
+        </ng-container>
+        <ng-template #preparing>
+          <div class="spinner-border" style="color: #121734;"></div>
+          <div class="mt-3 fw-semibold" style="color: #334155; font-size: 14px;">Preparing exam environment...</div>
+        </ng-template>
       </div>
     </ng-template>
   `,
@@ -938,6 +958,20 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   testKey = '';
   isExamMode = false;
   isLoading = true;
+  loadError = '';
+  progressSaveError = '';
+  actionFeedback: { type: 'success' | 'error'; text: string } | null = null;
+  private actionFeedbackTimer: any = null;
+  private saveChain: Promise<void> = Promise.resolve();
+  private clockExpired = false;
+  private ownerScope: string | null = null;
+  private attempt: WebExamAttempt | null = null;
+  private serverOffsetMs = 0;
+  private serverClock: { now: number; measuredAt: number } | null = null;
+  private heartbeatInFlight = false;
+  private pausePendingSync = false;
+  private pausedAtMs = 0;
+  private releasePlayerLock?: () => void;
   rawData: any = null;
   examTitle = '';
   examCode = '';
@@ -996,11 +1030,14 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   reportTargetQuestion: Question | null = null;
   reportIssueType = 'WRONG_QUESTION';
   reportComment = '';
+  reportError = '';
+  isReporting = false;
+  private bookmarkInFlight = new Set<string>();
 
   @HostListener('window:beforeunload', ['$event'])
   onBeforeUnload(event: BeforeUnloadEvent): void {
     this.saveProgressNow();
-    if (!this.isSubmitting && !this.isCompleted) {
+    if (!this.isLoading && !this.isSubmitting && !this.isCompleted) {
       event.preventDefault();
       event.returnValue = '';
     }
@@ -1008,13 +1045,17 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
 
   @HostListener('document:visibilitychange')
   onVisibilityChange(): void {
+    if (this.isLoading || this.isCompleted || this.isSubmitting) return;
     if (this.isExamMode && document.hidden) {
       this.triggerLockViolation('You switched away from the exam tab.');
+    } else if (this.attempt) {
+      this.updateExamClock();
     }
   }
 
   @HostListener('window:blur')
   onWindowBlur(): void {
+    if (this.isLoading || this.isCompleted || this.isSubmitting) return;
     if (this.isExamMode && !this.isSafeExamBrowser) {
       this.triggerLockViolation('You moved focus outside the exam window.');
     }
@@ -1023,11 +1064,12 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   @HostListener('document:fullscreenchange')
   @HostListener('document:webkitfullscreenchange')
   onFullscreenChange(): void {
-    if (!this.isExamMode || this.isSafeExamBrowser || this.isCompleted || this.isSubmitting) return;
+    if (!this.isExamMode || this.isSafeExamBrowser || this.isLoading || this.isCompleted || this.isSubmitting) return;
     const inFs = this.isInFullscreen();
     this.needsFullscreenLock = !inFs;
     if (inFs) {
       this.stopLockCountdown();
+      this.lockStartedAtMs = Date.now();
       this.lockKeyboardEscape();
     } else {
       this.unlockKeyboard();
@@ -1121,22 +1163,62 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   async ngOnInit(): Promise<void> {
+    try {
+      await this.loadPlayer();
+    } catch (err: any) {
+      this.loadError = err?.error?.message || err?.message || 'Unable to open the saved exam. Contact the invigilator.';
+      this.exitFullscreen();
+    }
+  }
+
+  backToExamList(): void {
+    this.router.navigate([this.isExamMode ? '/exams' : '/home'], { replaceUrl: true });
+  }
+
+  private async loadPlayer(): Promise<void> {
     this.testKey = this.route.snapshot.paramMap.get('testKey') || '';
     this.isExamMode = this.testKey.startsWith('exam_');
+    this.ownerScope = this.storage.scope;
+    const examId = this.testKey.slice(5);
 
-    const stored = await this.storage.read(this.testKey);
+    const stored = await this.storage.read(this.testKey, this.ownerScope);
     if (!stored) {
-      this.router.navigate([this.isExamMode ? '/exams' : '/home'], { replaceUrl: true });
+      this.loadError = 'This paper is not available in your browser. Open it from the exam list.';
+      return;
+    }
+
+    if (this.isExamMode && await this.sync.getSubmission(examId, this.ownerScope)) {
+      this.backToExamList();
+      return;
+    }
+
+    if (this.isExamMode && this.ownerScope && navigator.locks) {
+      const acquired = await new Promise<boolean>((resolve, reject) => {
+        void navigator.locks.request(this.ownerScope + this.testKey, { ifAvailable: true }, async (lock) => {
+          if (!lock) {
+            resolve(false);
+            return;
+          }
+          await new Promise<void>((release) => {
+            this.releasePlayerLock = release;
+            resolve(true);
+          });
+        }).catch(reject);
+      });
+      if (!acquired) {
+        this.loadError = 'This exam is open in another tab. Return to that tab to continue.';
+        return;
+      }
+    }
+
+    if (!this.isExamMode && await this.sync.getAssignmentSubmission(this.testKey.replace(/^test_/, ''), this.ownerScope)) {
+      this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
       return;
     }
 
     if (stored.completed) {
       if (this.isExamMode) {
-        const examId = this.testKey.replace(/^exam_/, '');
-        this.router.navigate(['/exam-analysis', examId], {
-          replaceUrl: true,
-          state: { examId, examCode: stored.examCode || '', examName: stored.examName || 'Exam' },
-        });
+        this.backToExamList();
       } else {
         this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
       }
@@ -1145,18 +1227,35 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
 
     this.rawData = stored;
     if (this.isExamMode) {
+      if (!stored.instructionsAccepted || !stored.paperAccess || !this.ownerScope) {
+        this.router.navigate(['/instructions', this.testKey], { replaceUrl: true });
+        return;
+      }
       this.examTitle = stored.examName || 'Exam';
       this.examCode = stored.examCode || '';
-      const rawDurSec = Number(stored.duration || 30) * 60;
-      const startMs = Number(stored.startTime || 0);
-      const endMs = Number(stored.endTime || 0);
-      const windowSec = startMs > 0 && endMs > startMs ? Math.floor((endMs - startMs) / 1000) : 0;
-      this.totalDurationSeconds = windowSec > 0 && windowSec < rawDurSec ? windowSec : rawDurSec;
       const instr = stored.instructions || stored.data?.instructions;
       this.instructionsTitle = instr?.title || 'Exam Instructions';
       this.instructionsHtml = instr?.contentHtml || '';
       this.categories = this.parser.parseExamResponse(stored);
       this.parseCalculatorType(stored.calculatorType);
+      if (!this.categories.some((category) => category.questions.length)) {
+        this.loadError = 'The saved exam has no questions. Contact the invigilator.';
+        return;
+      }
+      if (stored.attempt) {
+        this.attempt = stored.attempt;
+        this.serverOffsetMs = Number(stored.serverOffsetMs) || 0;
+      } else {
+        if (!this.network.isOnline) throw new Error('Connect to the exam server before starting this paper.');
+        const response = await this.api.startExamAttempt(examId, stored.paperAccess);
+        if (response?.status !== true || !this.applyServerClock(response.data)) {
+          throw new Error('Unable to confirm your exam start time.');
+        }
+        await this.storage.updateExam(examId, {
+          attempt: this.attempt, serverOffsetMs: this.serverOffsetMs,
+        }, this.ownerScope);
+      }
+      this.totalDurationSeconds = Math.max(0, Math.ceil((this.attempt!.deadline - this.attempt!.startedAt) / 1000));
     } else {
       const testJson = stored.testJson || stored;
       this.examTitle = testJson?.data?.testName || 'Assignment';
@@ -1174,13 +1273,16 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     this.remainingSeconds = this.totalDurationSeconds;
     this.extractSubjects();
     await this.restoreProgressIfAny();
+    if (this.attempt) this.startedAtMs = this.attempt.startedAt;
     this.markCurrentVisited();
     this.syncNumericalInput();
     this.questionStartMs = Date.now();
     this.isLoading = false;
     if (this.isExamMode) {
-      this.engageExamLock();
+      void this.loadExistingExamBookmarks();
       this.startHeartbeat();
+      if (this.updateExamClock()) return;
+      this.engageExamLock();
     }
     this.startTimer();
   }
@@ -1192,9 +1294,11 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     }
     this.stopHeartbeat();
     this.stopLockCountdown();
+    if (this.actionFeedbackTimer) clearTimeout(this.actionFeedbackTimer);
     if (!this.isCompleted) {
       this.saveProgressNow();
     }
+    this.releasePlayerLock?.();
     this.exitFullscreen();
   }
 
@@ -1292,20 +1396,29 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     if (this.isCompleted || this.isSubmitting) return;
     this.stopLockCountdown();
     this.showSubmitModal = false;
-    await this.executeSubmit(true);
+    await this.executeSubmit();
   }
 
   private triggerLockViolation(reason: string): void {
-    if (this.isCompleted || this.isSubmitting || this.isPaused || this.submitPromptPending) return;
+    if (
+      this.isLoading ||
+      this.isCompleted ||
+      this.isSubmitting ||
+      this.isPaused ||
+      this.submitPromptPending ||
+      this.needsFullscreenLock ||
+      (this.showSubmitModal && !!this.lockViolationMessage)
+    ) return;
     if (Date.now() - this.lockStartedAtMs < this.startupGraceMs) return;
 
     this.submitPromptPending = true;
     setTimeout(() => {
       this.submitPromptPending = false;
-      if (this.isCompleted || this.isSubmitting || this.isPaused) return;
+      if (this.isLoading || this.isCompleted || this.isSubmitting || this.isPaused) return;
+      if (this.showSubmitModal && !!this.lockViolationMessage) return;
       this.leaveAttempts++;
       if (this.leaveAttempts >= 2) {
-        this.pauseExamForMalpractice(
+        void this.pauseExamForMalpractice(
           `Malpractice: left exam screen ${this.leaveAttempts} times.`
         );
         return;
@@ -1315,36 +1428,45 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       this.submitError = '';
       this.showSubmitModal = true;
       this.saveProgressNow();
-      this.sendHeartbeatNow();
-    }, 300);
+      void this.sendHeartbeatNow();
+    }, 350);
   }
 
   private async pauseExamForMalpractice(reason: string): Promise<void> {
     this.isPaused = true;
     this.pauseReason = reason;
+    this.pausePendingSync = true;
+    this.pausedAtMs = Date.now();
     this.showSubmitModal = false;
     this.lockViolationMessage = '';
     this.recordTimeForCurrent();
     this.saveProgressNow();
 
+    await this.syncPauseToServer();
+  }
+
+  private async syncPauseToServer(): Promise<void> {
     const user = this.session.userData;
-    if (user && this.network.isOnline) {
-      try {
-        await this.api.pauseLiveExam({
-          tenantId: user.tenantId || '',
-          examId: this.testKey.replace(/^exam_/, ''),
-          admissionNo: user.admissionNo || '',
-          studentId: user.studentId || '',
-          studentName: user.name || '',
-          batchCode: user.batchCode || '',
-          reason,
-          malpracticeCount: this.leaveAttempts,
-          remainingSeconds: this.remainingSeconds,
-          answeredCount: this.countByStatus('answered') + this.countByStatus('answeredAndMarked'),
-          totalQuestions: this.allQuestions.length,
-        });
-      } catch { }
-    }
+    if (!user || !this.network.isOnline || !this.pausePendingSync || !this.attempt) return;
+    try {
+      await this.api.pauseLiveExam({
+        tenantId: user.tenantId || '',
+        examId: this.testKey.replace(/^exam_/, ''),
+        attemptId: this.attempt.attemptId,
+        admissionNo: user.admissionNo || '',
+        studentId: user.studentId || '',
+        studentName: user.name || '',
+        batchCode: user.batchCode || '',
+        reason: this.pauseReason || 'Malpractice: left exam screen twice',
+        malpracticeCount: this.leaveAttempts,
+        remainingSeconds: this.remainingSeconds,
+        answeredCount: this.countByStatus('answered') + this.countByStatus('answeredAndMarked'),
+        totalQuestions: this.allQuestions.length,
+        pausedAt: this.pausedAtMs || Date.now(),
+      });
+      this.pausePendingSync = false;
+      this.saveProgressNow();
+    } catch { }
   }
 
   private startHeartbeat(): void {
@@ -1363,13 +1485,18 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   async sendHeartbeatNow(): Promise<void> {
-    if (!this.isExamMode || this.isCompleted || !this.network.isOnline) return;
+    if (!this.isExamMode || !this.attempt || this.isCompleted || this.heartbeatInFlight || !this.network.isOnline) return;
     const user = this.session.userData;
     if (!user) return;
+    this.heartbeatInFlight = true;
     try {
+      if (this.isPaused && this.pausePendingSync) {
+        await this.syncPauseToServer();
+      }
       const res = await this.api.sendLiveHeartbeat({
         tenantId: user.tenantId || '',
         examId: this.testKey.replace(/^exam_/, ''),
+        attemptId: this.attempt.attemptId,
         admissionNo: user.admissionNo || '',
         studentId: user.studentId || '',
         studentName: user.name || '',
@@ -1381,13 +1508,16 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         totalQuestions: this.allQuestions.length,
         startedAt: this.startedAtMs,
       });
+      if (this.isCompleted) return;
+      if (res?.timing) this.applyServerClock(res.timing);
       const remoteStatus = res?.data?.status;
       if (remoteStatus === 'paused' && !this.isPaused) {
         this.isPaused = true;
+        this.pausePendingSync = false;
         this.pauseReason = res?.data?.pauseReason || 'Paused by invigilator from Academic Portal.';
         this.showSubmitModal = false;
         this.saveProgressNow();
-      } else if (remoteStatus === 'writing' && this.isPaused) {
+      } else if (remoteStatus === 'writing' && this.isPaused && !this.pausePendingSync) {
         this.isPaused = false;
         this.pauseReason = '';
         this.questionStartMs = Date.now();
@@ -1396,14 +1526,16 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         this.needsFullscreenLock = !this.isInFullscreen();
       } else if (remoteStatus === 'force_submit') {
         this.isPaused = false;
+        this.pausePendingSync = false;
         if (!this.isSubmitting && !this.isCompleted) {
-          await this.executeSubmit(true);
+          await this.executeSubmit();
           if (this.isCompleted) {
             this.stopHeartbeat();
           }
         }
       }
     } catch { }
+    finally { this.heartbeatInFlight = false; }
   }
 
   async returnToExam(): Promise<void> {
@@ -1417,12 +1549,12 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
 
   private get progressKey(): string {
     return this.isExamMode
-      ? `exam_progress_${this.testKey.replace(/^exam_/, '')}`
+      ? `exam_progress_${this.attempt?.attemptId}`
       : `test_progress_${this.testKey.replace(/^test_/, '')}`;
   }
 
   private async restoreProgressIfAny(): Promise<void> {
-    const backup = await this.storage.read<ExamProgressBackup>(this.progressKey);
+    const backup = await this.storage.read<ExamProgressBackup>(this.progressKey, this.ownerScope);
     if (!backup) return;
 
     this.startedAtMs = backup.startedAtMs || Date.now();
@@ -1434,9 +1566,18 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     this.leaveAttempts = backup.leaveAttempts || 0;
     this.isPaused = !!backup.isPaused;
     this.pauseReason = backup.pauseReason || '';
+    this.pausePendingSync = !!backup.pausePendingSync;
+    this.pausedAtMs = Number(backup.pausedAtMs) || 0;
+
+    if (!this.attempt && backup.lastSavedAtMs && backup.remainingSeconds != null && !this.isPaused) {
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - backup.lastSavedAtMs) / 1000));
+      this.remainingSeconds = Math.max(0, backup.remainingSeconds - elapsedSec);
+    }
 
     for (const q of this.allQuestions) {
-      const saved = backup.questionsState?.[q.number];
+      const saved =
+        (q.questionId && backup.questionsById?.[q.questionId]) ||
+        backup.questionsState?.[q.number];
       if (!saved) continue;
       q.status = saved.status || 'notVisited';
       q.selectedAnswer = saved.selectedAnswer ?? null;
@@ -1453,18 +1594,21 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   private saveProgressNow(): void {
     if (this.isCompleted || !this.categories.length) return;
     const questionsState: Record<number, SavedQuestionState> = {};
+    const questionsById: Record<string, SavedQuestionState> = {};
     for (const q of this.allQuestions) {
-      questionsState[q.number] = {
+      const entry: SavedQuestionState = {
         questionNumber: q.number,
         questionId: q.questionId,
         status: q.status,
         selectedAnswer: q.selectedAnswer ?? null,
-        selectedAnswers: q.selectedAnswers || [],
-        matchAnswers: q.matchAnswers || {},
+        selectedAnswers: q.selectedAnswers ? [...q.selectedAnswers] : [],
+        matchAnswers: q.matchAnswers ? structuredClone(q.matchAnswers) : {},
         numericalAnswer: q.numericalAnswer ?? null,
         textAnswer: q.textAnswer || '',
         timeSpentSeconds: this.questionTimeSpent[q.number] || 0,
       };
+      questionsState[q.number] = entry;
+      if (q.questionId) questionsById[q.questionId] = entry;
     }
 
     const backup: ExamProgressBackup = {
@@ -1479,9 +1623,25 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       leaveAttempts: this.leaveAttempts,
       isPaused: this.isPaused,
       pauseReason: this.pauseReason,
+      pausePendingSync: this.pausePendingSync,
+      pausedAtMs: this.pausedAtMs,
       questionsState,
+      questionsById,
     };
-    this.storage.save(this.progressKey, backup);
+    const scope = this.ownerScope;
+    if (!scope || (this.isExamMode && !this.attempt)) return;
+    const key = this.progressKey;
+    this.saveChain = this.saveChain
+      .then(() => this.storage.save(key, backup, scope))
+      .then(() => {
+        this.progressSaveError = '';
+      })
+      .catch((err: any) => {
+        const isQuota = err?.name === 'QuotaExceededError';
+        this.progressSaveError = isQuota
+          ? 'Browser storage is full. Keep this tab open and ask the invigilator to help immediately.'
+          : 'Your latest answers could not be saved in this browser. Keep this tab open and notify the invigilator.';
+      });
   }
 
   private parseCalculatorType(raw: any): void {
@@ -1545,20 +1705,47 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   private startTimer(): void {
     let tickCount = 0;
     this.timerHandle = setInterval(() => {
-      if (this.isPaused) return;
-      if (this.remainingSeconds <= 0) {
+      if (this.attempt && this.updateExamClock()) return;
+      if (!this.attempt && this.isPaused) return;
+      if (!this.attempt && this.remainingSeconds <= 0) {
         clearInterval(this.timerHandle);
         this.timerHandle = null;
         this.autoSubmitOnTimeout();
         return;
       }
-      this.remainingSeconds--;
+      if (!this.attempt) this.remainingSeconds--;
       tickCount++;
       if (tickCount % 5 === 0) {
         this.recordTimeForCurrent();
         this.saveProgressNow();
       }
     }, 1000);
+  }
+
+  private applyServerClock(timing: WebExamAttempt): boolean {
+    if (!timing?.attemptId || !Number.isFinite(timing.deadline) || !Number.isFinite(timing.startedAt)
+        || !Number.isFinite(timing.serverTime) || (this.attempt && timing.attemptId !== this.attempt.attemptId)) return false;
+    this.attempt = timing;
+    this.serverOffsetMs = timing.serverTime - Date.now();
+    this.serverClock = { now: timing.serverTime, measuredAt: performance.now() };
+    return true;
+  }
+
+  private updateExamClock(): boolean {
+    if (!this.attempt) return false;
+    if (this.clockExpired) return true;
+    const measured = this.serverClock
+      ? this.serverClock.now + (performance.now() - this.serverClock.measuredAt)
+      : 0;
+    const now = Math.max(measured, Date.now() + this.serverOffsetMs);
+    this.remainingSeconds = Math.max(0, Math.ceil((this.attempt.deadline - now) / 1000));
+    if (this.remainingSeconds > 0) return false;
+    this.clockExpired = true;
+    this.isPaused = false;
+    if (this.timerHandle) clearInterval(this.timerHandle);
+    this.timerHandle = null;
+    void this.autoSubmitOnTimeout();
+    return true;
   }
 
   private recordTimeForCurrent(): void {
@@ -1584,11 +1771,25 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     this.numericalInputText = q?.numericalAnswer != null ? String(q.numericalAnswer) : '';
   }
 
+  private get inputLocked(): boolean {
+    return this.clockExpired || (this.isExamMode && this.isPaused);
+  }
+
+  optionKey(q: Question, idx: number): string {
+    return q.optionKeys?.[idx] || String.fromCharCode(65 + idx);
+  }
+
+  optionDisplayLabel(q: Question, idx: number): string {
+    const key = q.optionKeys?.[idx] || String.fromCharCode(65 + idx);
+    return key.length <= 2 ? key : String.fromCharCode(65 + idx);
+  }
+
   optionLabel(idx: number): string {
-    return String.fromCharCode(65 + idx);
+    return this.currentQuestion ? this.optionKey(this.currentQuestion, idx) : String.fromCharCode(65 + idx);
   }
 
   selectSingleOption(q: Question, label: string): void {
+    if (this.inputLocked) return;
     q.selectedAnswer = label;
     q.status = q.status === 'markedForReview' || q.status === 'answeredAndMarked'
       ? 'answeredAndMarked'
@@ -1601,6 +1802,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   toggleMultiOption(q: Question, label: string): void {
+    if (this.inputLocked) return;
     q.selectedAnswers = q.selectedAnswers ? [...q.selectedAnswers] : [];
     const idx = q.selectedAnswers.indexOf(label);
     if (idx >= 0) q.selectedAnswers.splice(idx, 1);
@@ -1679,6 +1881,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   onNumericalChange(q: Question, val: any): void {
+    if (this.inputLocked) return;
     const hasReview = q.status === 'markedForReview' || q.status === 'answeredAndMarked';
     const str = val == null ? '' : String(val).trim();
     if (str === '' || str === '-' || str === '.' || str === '-.') {
@@ -1702,6 +1905,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   toggleMatch(q: Question, left: string, right: string): void {
+    if (this.inputLocked) return;
     q.matchAnswers = q.matchAnswers || {};
     const list = [...(q.matchAnswers[left] || [])];
     const idx = list.indexOf(right);
@@ -1717,6 +1921,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   onTextChange(q: Question, text: string): void {
+    if (this.inputLocked) return;
     q.textAnswer = text;
     const hasReview = q.status === 'markedForReview' || q.status === 'answeredAndMarked';
     q.status = text.trim().length > 0
@@ -1726,12 +1931,14 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   setSubjectFilter(name: string): void {
+    if (this.inputLocked) return;
     this.selectedSubjectFilter = name;
     const first = this.visibleCategories[0];
     if (first) this.selectCategory(first);
   }
 
   selectCategory(cat: QuestionCategory): void {
+    if (this.inputLocked) return;
     this.recordTimeForCurrent();
     const idx = this.categories.findIndex((c) => c.id === cat.id);
     if (idx >= 0) {
@@ -1745,6 +1952,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   jumpToQuestion(q: Question): void {
+    if (this.inputLocked) return;
     this.recordTimeForCurrent();
     const idx = this.currentCategory?.questions.findIndex((x) => x.number === q.number) ?? -1;
     if (idx >= 0) {
@@ -1815,6 +2023,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   clearResponse(): void {
+    if (this.inputLocked) return;
     const q = this.currentQuestion;
     if (!q) return;
     q.selectedAnswer = null;
@@ -1829,6 +2038,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   saveAndNext(): void {
+    if (this.inputLocked) return;
     const q = this.currentQuestion;
     if (q) {
       q.status = this.isSkipped(q) ? 'notAnswered' : 'answered';
@@ -1837,6 +2047,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   saveAndSubmit(): void {
+    if (this.inputLocked) return;
     const q = this.currentQuestion;
     if (q) {
       q.status = this.isSkipped(q) ? 'notAnswered' : 'answered';
@@ -1847,6 +2058,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   saveAndMarkForReview(): void {
+    if (this.inputLocked) return;
     const q = this.currentQuestion;
     if (q) {
       q.status = this.isSkipped(q) ? 'markedForReview' : 'answeredAndMarked';
@@ -1855,6 +2067,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   markForReviewAndNext(): void {
+    if (this.inputLocked) return;
     const q = this.currentQuestion;
     if (q) {
       q.status = this.isSkipped(q) ? 'markedForReview' : 'answeredAndMarked';
@@ -1902,37 +2115,71 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     return this.formatAnswerForSubmit(q).trim().length === 0;
   }
 
+  private showFeedback(type: 'success' | 'error', text: string): void {
+    if (this.actionFeedbackTimer) clearTimeout(this.actionFeedbackTimer);
+    this.actionFeedback = { type, text };
+    this.actionFeedbackTimer = setTimeout(() => {
+      this.actionFeedback = null;
+    }, 3500);
+  }
+
+  private async loadExistingExamBookmarks(): Promise<void> {
+    const user = this.session.userData;
+    if (!user?.tenantId || !user?.studentId || !this.network.isOnline) return;
+    try {
+      const res = await this.api.listExamBookmarks({
+        tenantId: user.tenantId,
+        studentId: user.studentId,
+        examId: this.testKey.replace(/^exam_/, ''),
+        sourceType: 'mockexam',
+        limit: 100,
+      });
+      if (res?.status && Array.isArray(res.data)) {
+        for (const item of res.data) {
+          if (item?.questionId) this.bookmarkedSet.add(String(item.questionId));
+        }
+      }
+    } catch { }
+  }
+
   isBookmarked(q: Question): boolean {
     return this.bookmarkedSet.has(q.questionId);
   }
 
   async toggleBookmark(q: Question): Promise<void> {
     const user = this.session.userData;
-    if (!user) return;
-    if (this.bookmarkedSet.has(q.questionId)) {
-      this.bookmarkedSet.delete(q.questionId);
-      if (this.network.isOnline) {
-        try {
-          if (this.isExamMode) {
-            await this.api.deleteExamBookmark({
+    if (!user || !q.questionId || this.bookmarkInFlight.has(q.questionId)) return;
+    if (!this.network.isOnline) {
+      this.showFeedback('error', 'Reconnect to the internet to update bookmarks.');
+      return;
+    }
+    this.bookmarkInFlight.add(q.questionId);
+    const wasBookmarked = this.bookmarkedSet.has(q.questionId);
+    try {
+      if (wasBookmarked) {
+        const res = this.isExamMode
+          ? await this.api.deleteExamBookmark({
               tenantId: user.tenantId,
               studentId: user.studentId,
               questionId: q.questionId,
               sourceType: 'mockexam',
+            })
+          : await this.api.removeBookmark({
+              entiId: user.tenantId,
+              studentId: user.studentId,
+              questionId: q.questionId,
             });
-          } else {
-            await this.api.removeBookmark({ entiId: user.tenantId, studentId: user.studentId, questionId: q.questionId });
-          }
-        } catch { }
-      }
-    } else {
-      this.bookmarkedSet.add(q.questionId);
-      if (this.network.isOnline) {
-        try {
-          if (this.isExamMode) {
-            const rawSubId = String(q.subject?.id || '').trim();
-            const validObjectId = /^[0-9a-fA-F]{24}$/.test(rawSubId) ? rawSubId : null;
-            await this.api.createExamBookmark({
+        if (res?.status === true) {
+          this.bookmarkedSet.delete(q.questionId);
+          this.showFeedback('success', 'Bookmark removed.');
+        } else {
+          this.showFeedback('error', res?.message || 'Could not remove bookmark.');
+        }
+      } else {
+        const rawSubId = String(q.subject?.id || '').trim();
+        const validObjectId = /^[0-9a-fA-F]{24}$/.test(rawSubId) ? rawSubId : null;
+        const res = this.isExamMode
+          ? await this.api.createExamBookmark({
               tenantId: user.tenantId,
               examId: this.testKey.replace(/^exam_/, ''),
               studentId: user.studentId,
@@ -1941,55 +2188,87 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
               sourceType: 'mockexam',
               sectionId: q.sectionId || null,
               subjectId: validObjectId,
-            });
-          } else {
-            await this.api.bookmarkQuestion({
+            })
+          : await this.api.bookmarkQuestion({
               entiId: user.tenantId,
               studentId: user.studentId,
               questionId: q.questionId,
             });
-          }
-        } catch { }
+        if (res?.status === true) {
+          this.bookmarkedSet.add(q.questionId);
+          this.showFeedback('success', 'Question bookmarked.');
+        } else {
+          this.showFeedback('error', res?.message || 'Could not save bookmark.');
+        }
       }
+    } catch (err: any) {
+      this.showFeedback('error', err?.error?.message || 'Could not update bookmark. Please try again.');
+    } finally {
+      this.bookmarkInFlight.delete(q.questionId);
     }
   }
 
   openReportModal(q: Question): void {
     this.reportTargetQuestion = q;
+    this.reportIssueType = 'WRONG_QUESTION';
     this.reportComment = '';
+    this.reportError = '';
+  }
+
+  closeReportModal(): void {
+    if (this.isReporting) return;
+    this.reportTargetQuestion = null;
+    this.reportError = '';
   }
 
   async submitReport(): Promise<void> {
     const q = this.reportTargetQuestion;
     const user = this.session.userData;
-    if (!q || !user) return;
+    if (!q || !user || this.isReporting) return;
+    if (!this.network.isOnline) {
+      this.reportError = 'You are offline. Reconnect before submitting this report.';
+      return;
+    }
     const description = (this.reportComment || '').trim() || `Reported issue: ${this.reportIssueType}`;
+    this.isReporting = true;
+    this.reportError = '';
     try {
-      if (this.isExamMode) {
-        await this.api.reportExamQuestion({
-          tenantId: user.tenantId,
-          examId: this.testKey.replace(/^exam_/, ''),
-          studentId: user.studentId,
-          studentName: user.name || user.admissionNo || 'Student',
-          admissionNo: user.admissionNo,
-          questionId: q.questionId,
-          sourceType: 'mockexam',
-          issueType: this.reportIssueType,
-          description,
-        });
+      const res = this.isExamMode
+        ? await this.api.reportExamQuestion({
+            tenantId: user.tenantId,
+            examId: this.testKey.replace(/^exam_/, ''),
+            studentId: user.studentId,
+            studentName: user.name || user.admissionNo || 'Student',
+            admissionNo: user.admissionNo,
+            questionId: q.questionId,
+            sectionId: q.sectionId || null,
+            sourceType: 'mockexam',
+            issueType: this.reportIssueType,
+            description,
+            reportedAt: Date.now(),
+          })
+        : await this.api.reportQuestion({
+            entiId: user.tenantId,
+            studentId: user.studentId,
+            studentName: user.name || user.admissionNo || 'Student',
+            questionId: q.questionId,
+            sourceType: 'assignment',
+            issueType: this.reportIssueType,
+            description,
+            reportedAt: Date.now(),
+          });
+      if (res?.status === true) {
+        this.reportTargetQuestion = null;
+        this.reportComment = '';
+        this.showFeedback('success', 'Report submitted. Thank you.');
       } else {
-        await this.api.reportQuestion({
-          entiId: user.tenantId,
-          studentId: user.studentId,
-          studentName: user.name || user.admissionNo || 'Student',
-          questionId: q.questionId,
-          sourceType: 'assignment',
-          issueType: this.reportIssueType,
-          description,
-        });
+        this.reportError = res?.message || 'Could not submit report. Please try again.';
       }
-    } catch { }
-    this.reportTargetQuestion = null;
+    } catch (err: any) {
+      this.reportError = err?.error?.message || err?.message || 'Could not submit report. Please try again.';
+    } finally {
+      this.isReporting = false;
+    }
   }
 
   openSubmitModal(): void {
@@ -1999,147 +2278,103 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   private async autoSubmitOnTimeout(): Promise<void> {
-    await this.executeSubmit(true);
+    await this.executeSubmit();
   }
 
   async confirmSubmit(): Promise<void> {
-    await this.executeSubmit(false);
+    await this.executeSubmit();
   }
 
-  private async executeSubmit(isTimeout: boolean): Promise<void> {
-    if (this.isSubmitting) return;
+  private async executeSubmit(): Promise<void> {
+    if (this.isSubmitting || this.isCompleted) return;
+    this.isSubmitting = true;
     this.recordTimeForCurrent();
 
     if (this.isExamMode) {
-      const payload = this.buildExamPayload();
-      const reachable = await this.network.canReachServer();
-      if (!reachable) {
-        if (isTimeout) {
-          // Only mark completed/pendingSync on timeout when server is unreachable
-          await this.storage.save(this.testKey, {
-            ...this.rawData,
-            examPayload: payload,
-            completed: true,
-            pendingSync: true,
-            ownerAdmissionNo: this.session.userData?.admissionNo || '',
-            timestamp: new Date().toISOString(),
-          });
-          await this.sync.refreshPendingCount();
-          this.isCompleted = true;
-          this.exitFullscreen();
-          this.router.navigate(['/exams'], { replaceUrl: true });
-          return;
-        }
-        this.submitError =
-        'No internet connection. Your answers are safely saved locally. Reconnect and click Confirm Submit again.';
-        return;
-      }
-
-      this.isSubmitting = true;
       this.submitError = '';
       try {
-        const res = await this.api.submitExamResult(payload);
-        if (res?.status === true) {
-          await this.storage.save(this.testKey, {
-            ...this.rawData,
-            completed: true,
-            pendingSync: false,
-            ownerAdmissionNo: this.session.userData?.admissionNo || '',
-            syncedAt: new Date().toISOString(),
-            timestamp: new Date().toISOString(),
-          });
-          await this.storage.remove(this.progressKey);
-          this.storage.setActiveExamId(null);
-          await this.sync.refreshPendingCount();
-          this.isCompleted = true;
-          this.exitFullscreen();
-          if (this.timerHandle) clearInterval(this.timerHandle);
-          const examId = this.testKey.replace(/^exam_/, '');
-          this.router.navigate(['/exam-analysis', examId], {
-            replaceUrl: true,
-            state: { examId, examCode: this.examCode, examName: this.examTitle },
-          });
-        } else {
-          this.submitError = res?.message || 'Submission failed. Please try again.';
-          if (isTimeout) this.showSubmitModal = true;
-        }
-      } catch (err: any) {
-        if (err?.status === 409) {
-          await this.storage.save(this.testKey, {
-            ...this.rawData,
-            completed: true,
-            pendingSync: false,
-            ownerAdmissionNo: this.session.userData?.admissionNo || '',
-            timestamp: new Date().toISOString(),
-          });
-          await this.storage.remove(this.progressKey);
-          this.storage.setActiveExamId(null);
-          await this.sync.refreshPendingCount();
-          this.isCompleted = true;
-          this.exitFullscreen();
-          const examId = this.testKey.replace(/^exam_/, '');
-          this.router.navigate(['/exam-analysis', examId], {
-            replaceUrl: true,
-            state: { examId, examCode: this.examCode, examName: this.examTitle },
-          });
-          return;
-        }
-        this.submitError =
-        err?.error?.message || 'Unable to reach server. Your answers are saved locally; please retry.';
-        if (isTimeout) this.showSubmitModal = true;
+        if (!this.ownerScope || !this.attempt) throw new Error('Missing exam attempt');
+        await this.sync.queueExam(this.buildExamPayload(this.attempt.attemptId), this.examTitle, this.ownerScope);
+        this.isCompleted = true;
+        this.stopHeartbeat();
+        if (this.timerHandle) clearInterval(this.timerHandle);
+        this.exitFullscreen();
+        void this.sync.refreshPendingCount().catch(() => {});
+        void this.sync.syncPendingExamSubmissions().catch(() => {});
+        this.backToExamList();
+      } catch {
+        this.submitError = 'Unable to save the submission on this device. Keep this tab open and notify the invigilator.';
+        this.showSubmitModal = true;
       } finally {
         this.isSubmitting = false;
       }
     } else {
-      // Assignment submission
-      this.isSubmitting = true;
-      const user = this.session.userData;
-      const testId = this.testKey.replace(/^test_/, '');
-      const answers = this.allQuestions.map((q) => ({
-        questionId: q.questionId,
-        answerRaw: this.formatAnswerForSubmit(q),
-      }));
-      const serverBody = {
-        testId,
-        subjectId: this.session.selectedSubject?.subjectId || this.rawData?.subjectId || this.rawData?.testJson?.data?.subjectId || '',
-        classNo: user?.classNo || 0,
-        admissionNo: user?.admissionNo || '',
-        entiId: user?.tenantId || '',
-        batchId: user?.batchId || '',
-        startedAt: this.startedAtMs,
-        numberOfReattempts: this.rawData?.numberOfReattempts || 1,
-        answers,
-        completedAt: Date.now(),
-      };
+      // Durable assignment submission (queue first, confirm only on verified server receipt)
+      this.submitError = '';
       try {
-        if (this.network.isOnline) {
-          await this.api.submitAssignmentResult(serverBody);
+        const user = this.session.userData;
+        const testId = this.testKey.replace(/^test_/, '');
+        const subjectId = String(
+          this.rawData?.subjectId ||
+          this.rawData?.testJson?.data?.subjectId ||
+          this.session.selectedSubject?.subjectId ||
+          ''
+        ).trim();
+        const classNo = Number(
+          this.rawData?.classNo ||
+          this.rawData?.testJson?.data?.classNo ||
+          user?.classNo ||
+          0
+        );
+        if (!this.ownerScope) throw new Error('Missing student session.');
+        if (!subjectId || !classNo) {
+          throw new Error('Assignment metadata is missing. Re-open this assignment from the subject list.');
         }
-      } catch { }
-      await this.storage.save(this.testKey, {
-        ...this.rawData,
-        completed: true,
-        result: { answers },
-        timestamp: new Date().toISOString(),
-      });
-      await this.storage.remove(this.progressKey);
-      this.isCompleted = true;
-      this.isSubmitting = false;
-      if (this.timerHandle) clearInterval(this.timerHandle);
-      this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
+        const answers = this.allQuestions.map((q) => {
+          const answerRaw = this.formatAnswerForSubmit(q);
+          return {
+            questionId: q.questionId,
+            answerRaw,
+            isSkipped: answerRaw.trim().length === 0,
+          };
+        });
+        const payload = {
+          testId,
+          subjectId,
+          classNo,
+          startedAt: this.startedAtMs,
+          numberOfReattempts: Number(this.rawData?.numberOfReattempts || 1),
+          answers,
+        };
+        await this.sync.queueAssignment(payload, this.examTitle, this.ownerScope);
+        await this.storage.save(this.testKey, {
+          ...this.rawData,
+          subjectId,
+          classNo,
+          completed: false,
+          pendingSync: true,
+          result: { answers },
+          timestamp: new Date().toISOString(),
+        }, this.ownerScope);
+        this.isCompleted = true;
+        if (this.timerHandle) clearInterval(this.timerHandle);
+        void this.sync.refreshPendingCount().catch(() => {});
+        void this.sync.syncPendingExamSubmissions().catch(() => {});
+        this.router.navigate(['/test-analysis', this.testKey], { replaceUrl: true });
+      } catch (err: any) {
+        this.submitError = err?.message || 'Unable to save assignment submission locally. Keep this tab open.';
+        this.showSubmitModal = true;
+      } finally {
+        this.isSubmitting = false;
+      }
     }
   }
 
-  private buildExamPayload(): any {
-    const user = this.session.userData;
+  private buildExamPayload(attemptId: string) {
     const examId = this.testKey.replace(/^exam_/, '');
-    const sectionTimings: Record<string, number> = {};
 
     const answers = this.allQuestions.map((q) => {
       const timeMs = (this.questionTimeSpent[q.number] || 0) * 1000;
-      if (q.sectionId) {
-        sectionTimings[q.sectionId] = (sectionTimings[q.sectionId] || 0) + timeMs;
-      }
       return {
         questionId: q.questionId,
         sectionId: q.sectionId || q.subject?.id || '',
@@ -2150,16 +2385,8 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     });
 
     return {
-      entiId: user?.tenantId || '',
       examId,
-      admissionNo: user?.admissionNo || '',
-      studentId: user?.studentId || '',
-      batchId: user?.batchCode || '',
-      centerId: user?.centerId || '',
-      classNo: user?.classNo || 0,
-      startedAt: this.startedAtMs,
-      completedAt: Date.now(),
-      sectionTimings,
+      attemptId,
       answers,
     };
   }

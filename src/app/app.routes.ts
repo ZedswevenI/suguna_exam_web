@@ -63,6 +63,15 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'exam-responses/:examId',
+    title: 'My Responses · Zedsweven I Exam Portal',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/results/exam-responses.component').then(
+        (m) => m.ExamResponsesComponent
+      ),
+  },
+  {
     path: 'exam-analysis/:examId',
     title: 'Exam Analysis · Zedsweven I Exam Portal',
     canActivate: [authGuard],

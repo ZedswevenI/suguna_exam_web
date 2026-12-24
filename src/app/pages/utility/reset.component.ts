@@ -52,16 +52,12 @@ export class ResetComponent {
     this.warningMessage = '';
     this.cleared = false;
     await this.sync.refreshPendingCount();
-    const entries = await this.storage.getAllEntries();
-    const pendingCount = entries.filter(
-      (e) =>
-        e.key.startsWith('exam_') &&
-        !e.key.startsWith('exam_progress_') &&
-        !e.key.startsWith('exam_list_cache_') &&
-        e.value?.pendingSync === true
+    const keys = await this.storage.getAllKeys();
+    const pendingCount = keys.filter(
+      (k) => k.startsWith('exam_submission_') || k.startsWith('assignment_submission_')
     ).length;
     if (pendingCount > 0) {
-      this.warningMessage = `Cannot clear cache while ${pendingCount} exam submission(s) are pending sync. Please reconnect and sync them first.`;
+      this.warningMessage = `Cannot clear cache while ${pendingCount} submission(s) are pending sync. Please reconnect and sync them first.`;
       return;
     }
     this.isClearing = true;

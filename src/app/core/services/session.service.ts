@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   StudentLoginResponse,
@@ -36,6 +36,26 @@ export class SessionService {
       this.selectedTopic = null;
       this.selectedSubtopic = null;
     };
+    let checking = false;
+    const check = async () => {
+      if (checking || !this.isLoggedIn || !navigator.onLine
+          || this.router.url.startsWith('/login')
+          || this.router.url.startsWith('/test-player/exam_')) return;
+      checking = true;
+      try {
+        await this.api.checkWebSession();
+      } catch {
+        // The API layer redirects only on a definitive session-expired response.
+      } finally {
+        checking = false;
+      }
+    };
+    const timer = setInterval(() => void check(), 15_000);
+    window.addEventListener('online', check);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      window.removeEventListener('online', check);
+    });
   }
 
   get userData(): StudentUserData | null {
@@ -47,17 +67,19 @@ export class SessionService {
   }
 
   setSession(res: StudentLoginResponse): void {
+    this.api.clearMedia();
     this.currentUser = res;
     this.storage.saveUser(res);
   }
 
   logout(): void {
+    void this.api.revokeWebSession().catch(() => {});
     this.currentUser = null;
     this.selectedSubject = null;
     this.selectedTopic = null;
     this.selectedSubtopic = null;
-    this.storage.setActiveExamId(null);
     this.storage.clearUser();
+    this.api.clearMedia();
     this.router.navigate(['/login']);
   }
 }

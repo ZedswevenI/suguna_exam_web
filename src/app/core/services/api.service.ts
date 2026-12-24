@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
@@ -11,14 +11,13 @@ export class ApiService {
   private readonly baseUrl = environment.apiBaseUrl;
   onSessionExpired?: () => void;
 
-  private getSessionMeta(): { sessionToken?: string; admissionNo?: string } {
+  private getSessionMeta(): { sessionToken?: string } {
     try {
-      const raw = localStorage.getItem('user');
+      const raw = sessionStorage.getItem('web_exam_user');
       if (!raw) return {};
       const parsed = JSON.parse(raw);
       return {
         sessionToken: parsed?.data?.sessionToken,
-        admissionNo: parsed?.data?.admissionNo,
       };
     } catch {
       return {};
@@ -27,29 +26,32 @@ export class ApiService {
 
   private async post<T = any>(endpoint: string, body: any): Promise<T> {
     const meta = this.getSessionMeta();
-    const payload =
-      endpoint.startsWith('/exam/') && meta.sessionToken
-        ? {
-            ...body,
-            clientType: 'web',
-            sessionToken: meta.sessionToken,
-            ...(body?.admissionNo ? {} : { admissionNo: meta.admissionNo }),
-          }
-        : body;
+    const web = endpoint.startsWith('/exam/') || endpoint.startsWith('/exam-web/');
+    const target = endpoint.startsWith('/exam/') ? endpoint.replace('/exam/', '/exam-web/') : endpoint;
+    const headers = web && meta.sessionToken ? { Authorization: `Bearer ${meta.sessionToken}` } : undefined;
 
     try {
-      return await firstValueFrom(this.http.post<T>(`${this.baseUrl}${endpoint}`, payload));
+      const response = await firstValueFrom(this.http.post<T>(`${this.baseUrl}${target}`, body, { headers }).pipe(timeout(20_000)));
+      if (web && this.getSessionMeta().sessionToken === meta.sessionToken) {
+        const access = (response as { mediaAccess?: Record<string, string> } | null)?.mediaAccess;
+        for (const [url, ticket] of Object.entries(access || {})) this.mediaAccess.set(url, ticket);
+      }
+      return response;
     } catch (err: any) {
-      if (err?.status === 401 && err?.error?.code === 'SESSION_EXPIRED') {
-        localStorage.removeItem('user');
-        localStorage.removeItem('active_exam_id');
+      if (err?.status === 401 && err?.error?.code === 'SESSION_EXPIRED'
+          && this.getSessionMeta().sessionToken === meta.sessionToken) {
+        sessionStorage.removeItem('web_exam_user');
+        this.clearMedia();
         this.onSessionExpired?.();
         try {
           if (document.fullscreenElement) {
             document.exitFullscreen().catch(() => {});
           }
         } catch {}
-        this.router.navigate(['/login'], { queryParams: { reason: 'session_expired' } });
+        if (!this.router.url.startsWith('/login')) {
+          const returnUrl = this.router.url && this.router.url !== '/' ? this.router.url : undefined;
+          this.router.navigate(['/login'], { queryParams: { reason: 'session_expired', ...(returnUrl ? { returnUrl } : {}) } });
+        }
       }
       throw err;
     }
@@ -57,7 +59,19 @@ export class ApiService {
 
   // ── Auth ──────────────────────────────────────────────────────────────────
   login(regNo: string): Promise<any> {
-    return this.post('/student/login', { regNo, clientType: 'web' });
+    return this.post('/exam-web/auth/login', { regNo });
+  }
+
+  checkWebSession(): Promise<unknown> {
+    return this.post('/exam-web/auth/session', {});
+  }
+
+  revokeWebSession(): Promise<unknown> {
+    return this.post('/exam-web/auth/logout', {});
+  }
+
+  startExamAttempt(examId: string, paperAccess: string): Promise<any> {
+    return this.post('/exam/attempt/start', { examId, paperAccess });
   }
 
   // ── Mock Exams ────────────────────────────────────────────────────────────
@@ -80,7 +94,7 @@ export class ApiService {
   }
 
   downloadExamQuestionImage(url: string, asBase64 = true): Promise<any> {
-    return this.post('/exam/questions/image/download', { url, asBase64 });
+    return this.post('/exam/questions/image/download', { url, asBase64, ticket: this.mediaAccess.get(url) });
   }
 
   submitExamResult(body: any): Promise<any> {
@@ -105,6 +119,10 @@ export class ApiService {
       examId,
       admissionNo,
     });
+  }
+
+  getMyExamResponses(examId: string): Promise<any> {
+    return this.post('/exam/result/my-responses', { examId });
   }
 
   getAbsentExamQuestions(
@@ -152,6 +170,22 @@ export class ApiService {
       subjectId: subjectName,
       classNo,
     });
+  }
+
+  downloadWebAssignment(subjectIdOrName: string, classNo: number, testId: string): Promise<any> {
+    return this.post('/exam-web/assignments/download', {
+      subjectId: subjectIdOrName,
+      classNo,
+      testId,
+    });
+  }
+
+  submitWebAssignmentResult(body: any): Promise<any> {
+    return this.post('/exam-web/assignments/result/submit', body);
+  }
+
+  listWebAssignmentResults(testId?: string): Promise<any> {
+    return this.post('/exam-web/assignments/result/list', testId ? { testId } : {});
   }
 
   submitAssignmentResult(body: any): Promise<any> {
@@ -220,23 +254,28 @@ export class ApiService {
     return this.post('/exam/live/pause', body);
   }
 
+  private extractImagePayload(res: any): { dataUri?: string; signedUrl?: string } {
+    if (typeof res?.data === 'string' && res.data) {
+      return { dataUri: res.data.startsWith('data:') ? res.data : `data:image/png;base64,${res.data}` };
+    }
+    if (typeof res?.base64 === 'string' && res.base64) {
+      return { dataUri: res.base64.startsWith('data:') ? res.base64 : `data:image/png;base64,${res.base64}` };
+    }
+    const signedUrl = res?.url || (typeof res?.data === 'object' ? res.data?.url : undefined);
+    if (typeof signedUrl === 'string' && signedUrl) {
+      return { signedUrl };
+    }
+    return {};
+  }
+
   async fetchImageAsBase64(url: string, isExam: boolean): Promise<string | null> {
     try {
       const res = isExam
         ? await this.downloadExamQuestionImage(url, true)
         : await this.downloadAssignmentQuestionImage(url);
-      if (res?.status && res?.data) {
-        const dataStr = String(res.data);
-        if (dataStr.startsWith('data:image')) return dataStr;
-        return `data:image/png;base64,${dataStr}`;
-      }
-      if (typeof res?.base64 === 'string') {
-        return res.base64.startsWith('data:image')
-          ? res.base64
-          : `data:image/png;base64,${res.base64}`;
-      }
-      const signedUrl = res?.url || res?.data?.url;
-      if (typeof signedUrl === 'string' && signedUrl) {
+      const { dataUri, signedUrl } = this.extractImagePayload(res);
+      if (dataUri) return dataUri;
+      if (signedUrl) {
         const resp = await fetch(signedUrl);
         if (resp.ok) {
           const blob = await resp.blob();
@@ -268,6 +307,12 @@ export class ApiService {
   }
 
   private readonly imageSrcCache = new Map<string, Promise<string>>();
+  private readonly mediaAccess = new Map<string, string>();
+
+  clearMedia(): void {
+    this.mediaAccess.clear();
+    this.imageSrcCache.clear();
+  }
 
   /**
    * Resolves a private S3 question/solution image URL into a browser-loadable src
@@ -294,17 +339,12 @@ export class ApiService {
         const res = isExam
           ? await this.downloadExamQuestionImage(cleanUrl, true)
           : await this.downloadAssignmentQuestionImage(cleanUrl);
-        if (res?.status && res?.data) {
-          const dataStr = String(res.data);
-          return dataStr.startsWith('data:') ? dataStr : `data:image/png;base64,${dataStr}`;
+        const { dataUri, signedUrl } = this.extractImagePayload(res);
+        if (dataUri) return dataUri;
+        if (signedUrl) {
+          this.imageSrcCache.delete(cacheKey);
+          return signedUrl;
         }
-        if (typeof res?.base64 === 'string' && res.base64) {
-          return res.base64.startsWith('data:')
-            ? res.base64
-            : `data:image/png;base64,${res.base64}`;
-        }
-        const signedUrl = res?.url || res?.data?.url;
-        if (typeof signedUrl === 'string' && signedUrl) return signedUrl;
       } catch {
         // Fall back to original URL if download endpoint fails
       }

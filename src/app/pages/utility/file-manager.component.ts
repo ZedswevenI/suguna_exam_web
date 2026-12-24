@@ -16,6 +16,7 @@ import { StorageItemMeta, StorageService } from '../../core/services/storage.ser
         </button>
       </div>
 
+      <div *ngIf="errorMessage" class="alert alert-warning py-2 small">{{ errorMessage }}</div>
       <div class="card border-0 shadow-sm rounded-3">
         <div class="table-responsive">
           <table class="table mb-0 align-middle">
@@ -44,9 +45,9 @@ import { StorageItemMeta, StorageService } from '../../core/services/storage.ser
                 <td class="text-end">
                   <button
                     class="btn btn-outline-danger btn-sm"
-                    [disabled]="item.pendingSync"
+                    [disabled]="isProtected(item.key) || item.pendingSync"
                     (click)="deleteItem(item.key)"
-                    title="Delete cached item"
+                    [title]="isProtected(item.key) || item.pendingSync ? 'Protected: unsynced or active exam data' : 'Delete cached item'"
                   >
                     <i class="fa-solid fa-trash"></i>
                   </button>
@@ -65,16 +66,27 @@ import { StorageItemMeta, StorageService } from '../../core/services/storage.ser
 export class FileManagerComponent implements OnInit {
   private readonly storage = inject(StorageService);
   items: StorageItemMeta[] = [];
+  errorMessage = '';
 
   async ngOnInit(): Promise<void> {
     await this.refresh();
   }
 
+  isProtected(key: string): boolean {
+    return this.storage.isProtectedKey(key);
+  }
+
   async refresh(): Promise<void> {
+    this.errorMessage = '';
     this.items = await this.storage.getStorageSummary();
   }
 
   async deleteItem(key: string): Promise<void> {
+    if (this.storage.isProtectedKey(key)) {
+      this.errorMessage = 'Cannot delete active exam progress or unsynced submissions.';
+      return;
+    }
+    this.errorMessage = '';
     await this.storage.remove(key);
     await this.refresh();
   }

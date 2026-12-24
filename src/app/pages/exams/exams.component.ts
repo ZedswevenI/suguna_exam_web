@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -11,6 +11,8 @@ import { ExamParserService } from '../../core/services/exam-parser.service';
 import { SyncService } from '../../core/services/sync.service';
 import { CachedExamEntry, ExamModel } from '../../core/models/exam.models';
 import { environment } from '../../../environments/environment';
+import { distinctUntilChanged, skip } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
 
@@ -24,6 +26,11 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       <div *ngIf="isShowingCachedList" class="notice-banner notice-banner--amber mb-3">
         <i class="fa-solid fa-wifi-slash"></i>
         <span>Showing your last synced exam list. Downloaded exams remain available offline.</span>
+      </div>
+
+      <div *ngFor="let pending of pendingSubmissions" class="notice-banner notice-banner--amber mb-3" role="status">
+        <span>{{ pending.name }} · {{ pending.error || 'Answers saved on this browser. Waiting for server confirmation.' }}</span>
+        <button type="button" class="btn btn-sm btn-outline-dark ms-auto" (click)="retryExamSubmissions()">Retry upload</button>
       </div>
 
       <!-- Active exam resume banner -->
@@ -211,7 +218,7 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
             <!-- Actions -->
             <div class="ex-actions">
               <button
-                *ngIf="downloadedIds.has(exam.examId) && !isCompletedCached(exam.examId)"
+                *ngIf="downloadedIds.has(exam.examId) && !isCompletedCached(exam.examId) && !exam.isAttempted && !pendingExamIds.has(exam.examId)"
                 class="act-btn act-btn--emerald"
                 (click)="resumeExam(exam.examId)"
               >
@@ -220,7 +227,7 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
               </button>
 
               <button
-                *ngIf="!downloadedIds.has(exam.examId) && exam.canAttempt && !exam.isAttempted"
+                *ngIf="!downloadedIds.has(exam.examId) && exam.canAttempt && !exam.isAttempted && !pendingExamIds.has(exam.examId)"
                 class="act-btn act-btn--primary"
                 [disabled]="downloadingExamId === exam.examId"
                 (click)="openPasswordModal(exam)"
@@ -231,12 +238,12 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
               </button>
 
               <button
-                *ngIf="exam.isAttempted && !exam.isResultVisible"
+                *ngIf="(exam.isAttempted || isCompletedCached(exam.examId)) && !exam.isResultVisible"
                 class="act-btn act-btn--secondary"
-                (click)="openAnalysis(exam)"
+                (click)="openResponses(exam)"
               >
-                <i class="fa-solid fa-chart-pie"></i>
-                <span>View Analysis</span>
+                <i class="fa-regular fa-eye"></i>
+                <span>View Responses</span>
               </button>
 
               <button
@@ -249,7 +256,7 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
               </button>
 
               <button
-                *ngIf="!exam.isAttempted && !exam.canAttempt && isWindowClosed(exam)"
+                *ngIf="!exam.isAttempted && exam.isResultVisible && isWindowClosed(exam)"
                 class="act-btn act-btn--secondary"
                 (click)="openAbsentQuestions(exam)"
               >
@@ -1103,6 +1110,8 @@ export class ExamsComponent implements OnInit {
   private readonly parser = inject(ExamParserService);
   private readonly sync = inject(SyncService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private refreshVersion = 0;
 
   exams: ExamModel[] = [];
   isLoading = false;
@@ -1114,6 +1123,8 @@ export class ExamsComponent implements OnInit {
 
   downloadedIds = new Set<string>();
   completedIds = new Set<string>();
+  pendingExamIds = new Set<string>();
+  pendingSubmissions: Array<{ name: string; error?: string }> = [];
   activeExam: CachedExamEntry | null = null;
 
   passwordModalExam: ExamModel | null = null;
@@ -1123,9 +1134,26 @@ export class ExamsComponent implements OnInit {
   downloadError = '';
 
   async ngOnInit(): Promise<void> {
-    await this.sync.syncPendingExamSubmissions();
-    await this.refreshLocalState();
-    await this.fetchExams();
+    this.sync.syncRevision$.pipe(distinctUntilChanged(), skip(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        const hadPending = this.pendingExamIds.size > 0;
+        void this.refreshLocalState().then(() => {
+          if (hadPending && this.pendingExamIds.size === 0 && this.network.isOnline) {
+            void this.fetchExams();
+          }
+        }).catch(() => {});
+      });
+    await Promise.all([this.refreshLocalState(), this.fetchExams()]);
+    void this.retryExamSubmissions(false);
+  }
+
+  async retryExamSubmissions(retryRejected = true): Promise<void> {
+    try {
+      await this.sync.syncPendingExamSubmissions(retryRejected);
+      await this.refreshLocalState();
+    } catch {
+      this.errorMessage = 'Unable to read saved submissions. Keep this browser profile and contact the invigilator.';
+    }
   }
 
   get openCount(): number {
@@ -1202,31 +1230,43 @@ export class ExamsComponent implements OnInit {
   }
 
   private async refreshLocalState(): Promise<void> {
-    const currentAdm = this.session.userData?.admissionNo || '';
+    const version = ++this.refreshVersion;
     const keys = await this.storage.getAllKeys();
-    this.downloadedIds.clear();
-    this.completedIds.clear();
+    const downloadedIds = new Set<string>();
+    const completedIds = new Set<string>();
+    const pendingExamIds = new Set<string>();
+    const pendingSubmissions: typeof this.pendingSubmissions = [];
     for (const k of keys) {
+      if (k.startsWith('exam_submission_')) {
+        const examId = k.slice('exam_submission_'.length);
+        const pending = await this.sync.getSubmission(examId);
+        if (pending) {
+          pendingExamIds.add(examId);
+          pendingSubmissions.push({ name: pending.examName, error: pending.error });
+        }
+        continue;
+      }
       if (k.startsWith('exam_') && !k.startsWith('exam_progress_') && !k.startsWith('exam_list_cache_')) {
         const entry = await this.storage.read<any>(k);
         if (!entry) continue;
-        // Prevent shared-PC leakage across different students
-        if (currentAdm && entry.ownerAdmissionNo && entry.ownerAdmissionNo !== currentAdm) {
-          continue;
-        }
         const id = k.replace(/^exam_/, '');
-        this.downloadedIds.add(id);
-        if (entry.completed) this.completedIds.add(id);
+        downloadedIds.add(id);
+        if (entry.completed) completedIds.add(id);
       }
     }
+    if (version !== this.refreshVersion) return;
+    this.downloadedIds = downloadedIds;
+    this.completedIds = completedIds;
+    this.pendingExamIds = pendingExamIds;
+    this.pendingSubmissions = pendingSubmissions;
     const activeId = this.storage.getActiveExamId();
     if (activeId) {
       const active = await this.storage.read<any>(`exam_${activeId}`);
+      if (version !== this.refreshVersion) return;
       const serverExam = this.exams.find((e) => e.examId === activeId);
-      const belongsToOther = currentAdm && active?.ownerAdmissionNo && active.ownerAdmissionNo !== currentAdm;
-      const ended = serverExam ? (serverExam.isAttempted || serverExam.isResultVisible || (!!serverExam.endTime && serverExam.endTime < Date.now())) : false;
-      this.activeExam = active && !active.completed && !belongsToOther && !ended ? active : null;
-      if (!this.activeExam) {
+      this.activeExam = active?.attempt && !active.completed && !this.pendingExamIds.has(activeId)
+        && !serverExam?.isAttempted ? active : null;
+      if (!active || active.completed || serverExam?.isAttempted) {
         this.storage.setActiveExamId(null);
       }
     } else {
@@ -1364,7 +1404,7 @@ export class ExamsComponent implements OnInit {
         return;
       }
 
-      const examData: CachedExamEntry & { ownerAdmissionNo?: string } = {
+      const examData: CachedExamEntry = {
         examId: data.examId,
         examCode: data.examCode,
         examName: data.examName,
@@ -1374,15 +1414,17 @@ export class ExamsComponent implements OnInit {
         startTime: data.startTime,
         endTime: data.endTime,
         calculatorType: data.calculatorType,
+        paperAccess: data.paperAccess,
         instructions: instrRes.instructions,
         questions: imgRes.questions,
         sections,
         completed: false,
         timestamp: new Date().toISOString(),
-        ownerAdmissionNo: user.admissionNo || '',
       };
 
-      await this.storage.save(`exam_${exam.examId}`, examData);
+      const scope = this.storage.scope;
+      if (!scope || !examData.paperAccess) throw new Error('The exam server did not authorize this paper.');
+      await this.storage.saveOnce(`exam_${exam.examId}`, examData, scope);
       this.storage.setActiveExamId(exam.examId);
       await this.refreshLocalState();
 
@@ -1397,19 +1439,8 @@ export class ExamsComponent implements OnInit {
 
   async resumeExam(examId: string): Promise<void> {
     const cached = await this.storage.read<CachedExamEntry>(`exam_${examId}`);
-    if (cached && this.network.isOnline) {
-      const rawJson = JSON.stringify(cached.questions || []);
-      if (rawJson.includes('src=\\"http') || rawJson.includes("src='http") || rawJson.includes('src="http')) {
-        const imgRes = await this.parser.processQuestionsImages(cached.questions || [], true);
-        if (imgRes.failedUrls.length === 0) {
-          cached.questions = imgRes.questions;
-          await this.storage.save(`exam_${examId}`, cached);
-        }
-      }
-    }
     this.storage.setActiveExamId(examId);
-    const progress = await this.storage.read(`exam_progress_${examId}`);
-    if (progress) {
+    if (cached?.instructionsAccepted && !cached.completed) {
       this.session.currentTestId = `exam_${examId}`;
       this.session.isNewTest = false;
       this.session.isRetest = false;
@@ -1426,14 +1457,14 @@ export class ExamsComponent implements OnInit {
     this.router.navigate(['/instructions', `exam_${examId}`]);
   }
 
-  openAnalysis(exam: ExamModel): void {
-    this.router.navigate(['/exam-analysis', exam.examId], {
+  openResult(exam: ExamModel): void {
+    this.router.navigate(['/exam-result', exam.examId], {
       state: { examId: exam.examId, examCode: exam.examCode, examName: exam.examName },
     });
   }
 
-  openResult(exam: ExamModel): void {
-    this.router.navigate(['/exam-result', exam.examId], {
+  openResponses(exam: ExamModel): void {
+    this.router.navigate(['/exam-responses', exam.examId], {
       state: { examId: exam.examId, examCode: exam.examCode, examName: exam.examName },
     });
   }

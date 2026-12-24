@@ -7,6 +7,7 @@ import { SessionService } from '../../core/services/session.service';
 import { StorageService } from '../../core/services/storage.service';
 import { NetworkService } from '../../core/services/network.service';
 import { ExamParserService } from '../../core/services/exam-parser.service';
+import { SyncService } from '../../core/services/sync.service';
 
 @Component({
   selector: 'app-topic-assignments',
@@ -61,9 +62,11 @@ import { ExamParserService } from '../../core/services/exam-parser.service';
                     <span *ngIf="downloadingTestId === item.testId" class="spinner-border spinner-border-sm me-1"></span>
                     <i *ngIf="downloadingTestId !== item.testId" class="fa-solid me-1"
                        [class.fa-circle-check]="completedMap.has(item.testId)"
-                       [class.fa-play]="!completedMap.has(item.testId) && cachedMap.has(item.testId)"
-                       [class.fa-download]="!cachedMap.has(item.testId)"></i>
+                       [class.fa-cloud-arrow-up]="pendingMap.has(item.testId)"
+                       [class.fa-play]="!completedMap.has(item.testId) && !pendingMap.has(item.testId) && cachedMap.has(item.testId)"
+                       [class.fa-download]="!pendingMap.has(item.testId) && !cachedMap.has(item.testId)"></i>
                     {{ item.label }}
+                    <span *ngIf="pendingMap.has(item.testId)" class="badge bg-warning text-dark ms-1">Pending</span>
                   </button>
                 </ng-container>
               </div>
@@ -85,6 +88,7 @@ export class TopicAssignmentsComponent implements OnInit {
   private readonly storage = inject(StorageService);
   private readonly network = inject(NetworkService);
   private readonly parser = inject(ExamParserService);
+  private readonly sync = inject(SyncService);
 
   subjectName = '';
   classNo = 0;
@@ -96,6 +100,7 @@ export class TopicAssignmentsComponent implements OnInit {
 
   cachedMap = new Set<string>();
   completedMap = new Set<string>();
+  pendingMap = new Set<string>();
 
   async ngOnInit(): Promise<void> {
     this.subjectName =
@@ -115,7 +120,12 @@ export class TopicAssignmentsComponent implements OnInit {
     const keys = await this.storage.getAllKeys();
     this.cachedMap.clear();
     this.completedMap.clear();
+    this.pendingMap.clear();
     for (const k of keys) {
+      if (k.startsWith('assignment_submission_')) {
+        this.pendingMap.add(k.slice('assignment_submission_'.length));
+        continue;
+      }
       if (k.startsWith('test_') && !k.startsWith('test_progress_')) {
         const val = await this.storage.read(k);
         const testId = k.replace(/^test_/, '');
@@ -198,6 +208,7 @@ export class TopicAssignmentsComponent implements OnInit {
   }
 
   testButtonClass(testId: string): string {
+    if (this.pendingMap.has(testId)) return 'btn-outline-warning';
     if (this.completedMap.has(testId)) return 'btn-outline-success';
     if (this.cachedMap.has(testId)) return 'btn-primary';
     return 'btn-outline-primary';
@@ -210,6 +221,11 @@ export class TopicAssignmentsComponent implements OnInit {
     this.session.selectedSubtopic = sub;
     this.session.selectedCategory = item.category;
     this.session.currentTestId = testKey;
+
+    if (await this.sync.getAssignmentSubmission(item.testId)) {
+      this.router.navigate(['/test-analysis', testKey]);
+      return;
+    }
 
     const existing = await this.storage.read(testKey);
     if (existing) {
@@ -228,12 +244,11 @@ export class TopicAssignmentsComponent implements OnInit {
 
     this.downloadingTestId = item.testId;
     try {
-      const res = await this.api.loadAssignmentQuestions(
-        this.subjectName,
+      const subjectIdOrName = this.session.selectedSubject?.subjectId || this.subjectName;
+      const res = await this.api.downloadWebAssignment(
+        subjectIdOrName,
         this.classNo,
-        item.testId,
-        user.admissionNo || '',
-        user.tenantId || ''
+        item.testId
       );
       if (res?.status !== true || !res?.data) {
         this.errorMessage = res?.message || 'Failed to download assignment.';
@@ -246,14 +261,18 @@ export class TopicAssignmentsComponent implements OnInit {
 
       await this.storage.save(testKey, {
         testJson: res,
+        subjectId: res.data.subjectId || this.session.selectedSubject?.subjectId || '',
+        assignmentId: res.data.assignmentId || '',
+        classNo: Number(res.data.classNo || this.classNo),
+        testName: res.data.testName || item.label,
         completed: false,
-        numberOfReattempts: 1,
+        numberOfReattempts: Number(res.data.nextAttemptNo || 1),
         timestamp: new Date().toISOString(),
       });
       await this.refreshLocalCacheFlags();
       this.router.navigate(['/instructions', testKey]);
     } catch (err: any) {
-      this.errorMessage = err?.message || 'Failed to download assignment.';
+      this.errorMessage = err?.error?.message || err?.message || 'Failed to download assignment.';
     } finally {
       this.downloadingTestId = '';
     }
