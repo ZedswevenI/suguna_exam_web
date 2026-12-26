@@ -1,4 +1,4 @@
-// Run against the development build with Playwright and Chrome installed.
+// Run against a local build with Playwright and Chrome. Use --production for a release bundle.
 // All exam API calls are fulfilled by this fixture.
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
@@ -14,7 +14,7 @@ const mime = {
 };
 
 async function main() {
-  assert.ok(existsSync(path.join(root, 'index.html')), 'Build the development bundle first.');
+  assert.ok(existsSync(path.join(root, 'index.html')), 'Build the browser bundle first.');
   const server = createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     const local = path.resolve(root, '.' + pathname);
@@ -39,9 +39,17 @@ async function main() {
 }
 
 async function run(browser, url) {
-  const context = await browser.newContext({ userAgent: 'Chrome SEB/3.0 Fixture' });
+  const standard = process.argv.includes('--fullscreen');
+  const api = process.argv.includes('--production') ? 'https://portalapi.z7i.in' : 'http://localhost:3012';
+  const context = await browser.newContext({
+    ...(!standard && { userAgent: 'Chrome SEB/3.0 Fixture' }),
+    ...(process.argv.includes('--mobile') && { viewport: { width: 390, height: 844 }, hasTouch: true }),
+    serviceWorkers: 'block',
+  });
+  let liveStatus = 'writing';
   const sessions = new Map();
   const deadlines = new Map();
+  const drafts = new Map();
   const submissions = new Map();
   const submittedBodies = [];
   let canReceive = false;
@@ -55,7 +63,7 @@ async function run(browser, url) {
   await context.route('**/*', async (route) => {
     const req = route.request();
     if (req.url().startsWith(url + '/')) return route.continue();
-    if (!req.url().startsWith('http://localhost:3012/api/crm/exam-web/')) return route.abort();
+    if (!req.url().startsWith(api + '/api/crm/exam-web/')) return route.abort();
     const headers = {
       'access-control-allow-origin': '*',
       'access-control-allow-methods': 'POST, OPTIONS',
@@ -78,7 +86,7 @@ async function run(browser, url) {
       deadlines.set(student, student === '30003' ? Date.now() + 4500 : exam.endTime);
     }
     const timing = {
-      attemptId: `attempt-${student}`, startedAt: now,
+      attemptId: `attempt-${student}`, shuffleVersion: 1, startedAt: now,
       deadline: deadlines.get(student) || exam.endTime, serverTime: Date.now(),
     };
     switch (endpoint) {
@@ -98,8 +106,19 @@ async function run(browser, url) {
         }] });
       case '/attempt/start':
         return success(timing);
+      case '/attempt/draft': {
+        const draft = drafts.get(student) || { version: 0, snapshot: null };
+        if (body.snapshot) {
+          assert.equal(body.version, draft.version);
+          drafts.set(student, { version: draft.version + 1, snapshot: body.snapshot });
+        }
+        return route.fulfill({ headers, json: { status: true, ...(drafts.get(student) || draft) } });
+      }
+      case '/live/pause':
+        liveStatus = 'paused';
+        return success({ status: liveStatus });
       case '/live/heartbeat':
-        return route.fulfill({ headers, json: { status: true, data: { status: 'writing' }, timing } });
+        return route.fulfill({ headers, json: { status: true, data: { status: liveStatus }, timing } });
       case '/result/submit': {
         submittedBodies.push(body);
         if (!canReceive) return route.fulfill({ status: 503, headers, json: { status: false } });
@@ -113,7 +132,15 @@ async function run(browser, url) {
   });
 
   const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  async function logout() {
+    const menu = page.getByRole('button', { name: 'Open navigation' });
+    if (await menu.isVisible()) await menu.click();
+    await page.locator('.logout-btn').click();
+  }
   page.setDefaultTimeout(8000);
+  page.setDefaultNavigationTimeout(20000);
   page.on('dialog', (dialog) => void dialog.accept());
   async function signIn(id) {
     await page.locator('#enrolmentNo').fill(id);
@@ -134,6 +161,50 @@ async function run(browser, url) {
   await page.getByText('Fixture question text', { exact: true }).waitFor();
   const clock = () => page.locator('.tp-timer span').innerText();
   assert.match(await clock(), /^0[01]:[0-5]\d$|^02:00$/);
+  if (!standard) {
+    const checked = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && /\/(bookmarkqns\/(create|delete)|reportqns\/create)$/.test(request.url()))
+        checked.push(request.postDataJSON().questionId);
+    });
+    await page.getByTitle('Bookmark question').click();
+    await page.locator('.tp-icon-btn--bookmarked').click();
+    await page.locator('.tp-icon-btn--bookmarked').waitFor({ state:'detached' });
+    await page.getByTitle('Report issue').click();
+    await page.getByPlaceholder('Describe the issue...').fill('Synthetic verification');
+    await page.getByRole('button', { name:'Submit Report' }).click();
+    await page.getByPlaceholder('Describe the issue...').waitFor({ state:'detached' });
+    assert.deepEqual(checked, ['q1','q1','q1']);
+    console.log('PASS bookmark, remove, report preserve original question ID');
+  }
+  if (standard) {
+    const returnButton = page.getByRole('button', { name: 'Return to Exam (Fullscreen)' });
+    if (!await page.evaluate(() => !!document.fullscreenElement)) await returnButton.click();
+    await page.waitForFunction(() => !!document.fullscreenElement);
+    await page.getByText('First fixture option', { exact: true }).click();
+    await page.waitForTimeout(4200);
+    await page.evaluate(() => document.exitFullscreen());
+    await page.getByText('Malpractice Warnings: 1').waitFor();
+    await returnButton.click();
+    await page.waitForFunction(() => !!document.fullscreenElement);
+    await page.waitForTimeout(4200);
+    await page.evaluate(() => document.exitFullscreen());
+    await page.getByText('Your Exam Has Been Paused').waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(liveStatus, 'paused');
+    liveStatus = 'writing';
+    await page.getByRole('button', { name: 'Check Resume Status' }).click();
+    await returnButton.click();
+    await page.waitForFunction(() => !!document.fullscreenElement);
+    canReceive = true;
+    liveStatus = 'force_submit';
+    await page.waitForURL('**/exams');
+    await page.getByRole('button', { name: 'View Responses' }).first().waitFor();
+    assert.equal(submittedBodies.at(-1).answers[0].answerRaw, 'A');
+    assert.deepEqual(errors, []);
+    console.log('PASS Chrome fullscreen exit, warning, pause, resume, force submit and receipt');
+    return;
+  }
   await page.getByText('First fixture option', { exact: true }).click();
   await page.locator('.option-card.selected').waitFor();
   await page.waitForFunction(async () => {
@@ -147,6 +218,24 @@ async function run(browser, url) {
         db.close();
       };
     });
+  });
+  await page.waitForTimeout(1800);
+  await page.evaluate(() => {
+    const original = Date.now;
+    Date.now = () => original() + 3600000;
+    setTimeout(() => { Date.now = original; }, 1400);
+  });
+  await page.waitForTimeout(1600);
+  await page.locator('.option-card.selected').waitFor();
+  assert.equal(JSON.parse(drafts.get('10001').snapshot)[0].selectedAnswer, 'A');
+  // Simulate an empty progress store on a replacement machine with the same paper.
+  await page.evaluate(async () => {
+    const open = indexedDB.open('zedsweven_exam_db');
+    const db = await new Promise(resolve => open.onsuccess = () => resolve(open.result));
+    const tx = db.transaction('kv_store', 'readwrite');
+    tx.objectStore('kv_store').delete('student/fixture/10001/exam_progress_attempt-10001');
+    await new Promise(resolve => tx.oncomplete = resolve);
+    db.close();
   });
   await page.reload();
   await page.locator('.option-card.selected').waitFor();
@@ -162,17 +251,20 @@ async function run(browser, url) {
   assert.ok(submittedBodies.length > 0);
   assert.equal(submittedBodies[0].answers[0].answerRaw, 'A');
 
-  await page.locator('.logout-btn').click();
+  await logout();
   await signIn('20002');
   assert.equal(await page.getByText(/Answers saved on this browser/).count(), 0);
   await page.goto(url + '/test-player/exam_fixture-exam');
   await page.getByText(/This paper is not available/).waitFor();
   await page.getByRole('button', { name: 'Back to exams' }).click();
-  await page.locator('.logout-btn').click();
+  await logout();
   await signIn('10001');
   await page.getByText(/Answers saved on this browser/).first().waitFor();
-  canReceive = true;
-  await page.getByRole('button', { name: 'Retry upload' }).click();
+  // Keep automatic retries offline until the manual click starts.
+  await page.exposeFunction('allowFixtureUpload', () => { canReceive = true; });
+  const retry = page.getByRole('button', { name: 'Retry upload' });
+  await retry.evaluate(button => button.addEventListener('click', () => window.allowFixtureUpload(), { capture: true, once: true }));
+  await retry.click();
   await page.getByRole('button', { name: 'View Responses' }).first().waitFor();
   assert.equal(submissions.size, 1);
   assert.equal(submissions.get('10001').attemptId, 'attempt-10001');
@@ -204,6 +296,7 @@ async function run(browser, url) {
   await page.getByRole('button', { name: 'View Responses' }).first().waitFor();
   assert.equal(submissions.get('30003').attemptId, 'attempt-30003');
   assert.equal(submittedBodies.at(-1).answers[0].answerRaw, 'B');
+  assert.deepEqual(errors, []);
   console.log('PASS deadline submits while offline and reconnect uploads the saved answer');
 }
 

@@ -1,14 +1,12 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { StorageItemMeta, StorageService } from '../../core/services/storage.service';
 
 @Component({
   selector: 'app-usage',
   standalone: true,
-  imports: [CommonModule, AppShellComponent],
+  imports: [CommonModule],
   template: `
-    <app-shell title="Usage & Storage">
       <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
           <div class="card border-0 shadow-sm p-3">
@@ -42,7 +40,6 @@ import { StorageItemMeta, StorageService } from '../../core/services/storage.ser
           All downloaded exam papers, images, in-progress answers, and pending submissions are saved safely on this browser so they remain available during page refreshes and internet disconnections.
         </p>
       </div>
-    </app-shell>
   `,
 })
 export class UsageComponent implements OnInit {

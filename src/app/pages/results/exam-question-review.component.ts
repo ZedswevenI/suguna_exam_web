@@ -24,7 +24,7 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
                 <i class="fa-solid fa-arrow-left"></i>
               </button>
               <div class="rev-head-text">
-                <div class="rev-kicker">SOLUTIONS REVIEW</div>
+                <div class="rev-kicker">SOLUTIONS REVIEW · ORIGINAL PAPER ORDER</div>
                 <h1 class="rev-title">{{ examName }}</h1>
               </div>
             </div>
@@ -191,14 +191,14 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
                   <div
                     *ngFor="let opt of ans.questionOptions; let oi = index"
                     class="opt-row"
-                    [ngClass]="optionClass(ans, opt, optionLabel(oi))"
+                    [ngClass]="optionClass(ans, opt, optionLabel(oi, opt))"
                   >
-                    <span class="opt-key mono-code">{{ optionLabel(oi) }}</span>
+                    <span class="opt-key mono-code">{{ optionLabel(oi, opt) }}</span>
                     <div class="opt-content latex-reset">
                       <app-latex-html [html]="opt.textHtml || opt.text || ''" [fontSize]="fontSize - 1"></app-latex-html>
                     </div>
                     <span
-                      *ngIf="isCorrectOption(ans, opt, optionLabel(oi))"
+                      *ngIf="isCorrectOption(ans, opt, optionLabel(oi, opt))"
                       class="opt-tag opt-tag--ok"
                       title="Correct answer"
                     >
@@ -206,7 +206,7 @@ type ReviewFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped' | 'bookm
                       <span class="d-none d-sm-inline">Correct</span>
                     </span>
                     <span
-                      *ngIf="!isCorrectOption(ans, opt, optionLabel(oi)) && isUserOption(ans, optionLabel(oi))"
+                      *ngIf="!isCorrectOption(ans, opt, optionLabel(oi, opt)) && isUserOption(ans, optionLabel(oi, opt))"
                       class="opt-tag opt-tag--bad"
                       title="Your selection"
                     >
@@ -1454,8 +1454,8 @@ export class ExamQuestionReviewComponent implements OnInit {
     });
   }
 
-  optionLabel(idx: number): string {
-    return String.fromCharCode(65 + idx);
+  optionLabel(idx: number, opt?: { key?: string }): string {
+    return String(opt?.key ?? '').trim().toUpperCase() || String.fromCharCode(65 + idx);
   }
 
   private cleanAnswerText(value: any): string {

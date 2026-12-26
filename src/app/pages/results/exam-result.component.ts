@@ -105,7 +105,7 @@ type QuestionFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped';
                 </span>
                 <span class="meta-item" *ngIf="data.percentile != null">
                   <span class="meta-label">Percentile</span>
-                  <strong>{{ data.percentile }}%</strong>
+                  <strong title="Percentage of scored students who earned your marks or less">{{ data.percentile | number:'1.2-2' }}</strong>
                 </span>
                 <span class="meta-item">
                   <span class="meta-label">Time Taken</span>
@@ -268,7 +268,7 @@ type QuestionFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped';
               <div class="panel-head">
                 <div>
                   <h2 class="panel-title">Section-wise Performance</h2>
-                  <p class="panel-sub">Attempt split and accuracy per section</p>
+                  <p class="panel-sub">Question time excludes gaps between questions and submission delays.</p>
                 </div>
               </div>
               <div class="table-wrap">
@@ -281,6 +281,7 @@ type QuestionFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped';
                       <th class="text-center">Wrong</th>
                       <th class="text-center" *ngIf="hasAnyPartial">Partial</th>
                       <th class="text-center">Skipped</th>
+                      <th class="text-center">Question time</th>
                       <th class="text-end">Accuracy</th>
                     </tr>
                   </thead>
@@ -295,6 +296,7 @@ type QuestionFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped';
                       <td class="text-center num-neg">{{ sec.wrongCount }}</td>
                       <td class="text-center num-amber" *ngIf="hasAnyPartial">{{ sec.partialCount }}</td>
                       <td class="text-center num-slate">{{ sec.skippedCount }}</td>
+                      <td class="text-center">{{ formatDuration(sec.timeTaken) }}</td>
                       <td class="text-end">
                         <span class="acc-pill">{{ sec.accuracy }}%</span>
                       </td>
@@ -434,7 +436,7 @@ type QuestionFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped';
 
     .res-page {
       min-height: 100vh;
-      background-color: #f4f6f9;
+      background-color: transparent;
       display: flex;
       flex-direction: column;
     }
@@ -501,10 +503,10 @@ type QuestionFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped';
 
     /* ── Hero Header ──────────────────────────────────────────────────────── */
     .res-hero {
-      background-color: #121734;
+      background: linear-gradient(90deg, #0b1736 0%, #152a62 60%, #1e3a8a 100%);
       color: #ffffff;
-      padding: 20px 0 26px;
-      border-bottom: 1px solid #202a52;
+      padding: 22px 0 28px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     }
 
     .hero-top {
@@ -606,11 +608,11 @@ type QuestionFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped';
 
     /* ── Buttons ──────────────────────────────────────────────────────────── */
     .ui-btn {
-      height: 36px;
-      padding: 0 15px;
-      border-radius: 8px;
+      height: 38px;
+      padding: 0 18px;
+      border-radius: 9999px;
       border: 1px solid transparent;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
@@ -618,38 +620,40 @@ type QuestionFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped';
       gap: 7px;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      transition: filter 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
 
     .ui-btn--gold {
-      background-color: #f5c400;
-      color: #121734;
+      background-color: #e5b94e;
+      color: #0b1736;
+      font-weight: 700;
     }
-    .ui-btn--gold:hover { background-color: #eab308; }
+    .ui-btn--gold:hover { background-color: #d8aa3e; }
 
     .ui-btn--ghost {
-      background-color: transparent;
-      border-color: rgba(255, 255, 255, 0.25);
+      background-color: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.22);
       color: #f1f5f9;
     }
     .ui-btn--ghost:hover {
-      background-color: rgba(255, 255, 255, 0.1);
+      background-color: rgba(255, 255, 255, 0.16);
       color: #ffffff;
     }
 
     .ui-btn--primary {
-      background-color: #121734;
-      border-color: #121734;
+      background: linear-gradient(90deg, #0b1736 0%, #152a62 55%, #1e3a8a 100%);
+      border-color: transparent;
       color: #ffffff;
+      box-shadow: 0 8px 20px -8px rgba(11, 23, 54, 0.35);
     }
-    .ui-btn--primary:hover { background-color: #1f2752; }
+    .ui-btn--primary:hover { filter: brightness(1.08); }
 
     .ui-btn--secondary {
       background-color: #ffffff;
-      border-color: #cbd5e1;
-      color: #334155;
+      border-color: #e2e8f0;
+      color: #0b1736;
     }
-    .ui-btn--secondary:hover { background-color: #f8fafc; border-color: #94a3b8; }
+    .ui-btn--secondary:hover { background-color: #f8fafc; border-color: #cbd5e1; }
 
     /* ── Main Layout ──────────────────────────────────────────────────────── */
     .res-main {
@@ -668,9 +672,12 @@ type QuestionFilter = 'all' | 'correct' | 'wrong' | 'partial' | 'skipped';
     }
 
     .kpi-card {
-      background-color: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.98);
+      box-shadow: 0 10px 32px -14px rgba(11, 23, 54, 0.08);
+      border-radius: 20px;
       padding: 18px 20px;
       display: flex;
       flex-direction: column;

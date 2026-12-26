@@ -163,7 +163,8 @@ export class SyncService {
           try {
             const response = await this.api.submitWebAssignmentResult(entry.payload);
             const receipt = response?.data;
-            if (response?.status === true && receipt?.assignmentResultId && receipt?.testId === entry.payload.testId) {
+            if (response?.status === true && receipt?.assignmentResultId && receipt?.testId === entry.payload.testId &&
+                receipt.numberOfReattempts === entry.payload.numberOfReattempts) {
               await this.storage.confirmAssignmentSubmission(entry.payload.testId, receipt, entry.payload.answers, scope);
               synced++;
               changed = true;

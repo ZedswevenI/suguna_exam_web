@@ -1,3 +1,4 @@
+import type { WebExamAttempt } from '../models/exam.models';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -41,7 +42,6 @@ export class ApiService {
       if (err?.status === 401 && err?.error?.code === 'SESSION_EXPIRED'
           && this.getSessionMeta().sessionToken === meta.sessionToken) {
         sessionStorage.removeItem('web_exam_user');
-        this.clearMedia();
         this.onSessionExpired?.();
         try {
           if (document.fullscreenElement) {
@@ -68,6 +68,12 @@ export class ApiService {
 
   revokeWebSession(): Promise<unknown> {
     return this.post('/exam-web/auth/logout', {});
+  }
+
+  examDraft(examId: string, attemptId: string, write?: { version: number; snapshot: string }) {
+    return this.post<{ status: boolean; version: number; snapshot?: string; timing?: WebExamAttempt }>('/exam/attempt/draft', {
+      examId, attemptId, ...write
+    });
   }
 
   startExamAttempt(examId: string, paperAccess: string): Promise<any> {
@@ -139,7 +145,7 @@ export class ApiService {
 
   // ── Assignments ───────────────────────────────────────────────────────────
   getAssignments(entiId: string, regNo: string): Promise<any> {
-    return this.post('/student/get/assnsubjects', { entiId, regNo });
+    return this.post('/exam-web/assignments/subjects', { entiId, regNo });
   }
 
   getAssignmentTopics(
@@ -148,7 +154,7 @@ export class ApiService {
     regNo: string,
     entiId: string
   ): Promise<any> {
-    return this.post('/student/get/assignments', {
+    return this.post('/exam-web/assignments/topics', {
       entiId,
       regNo,
       subjectId: subjectName,

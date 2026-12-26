@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
+import { ShellStateService } from '../../shared/components/app-shell/shell-state.service';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { ExamParserService } from '../../core/services/exam-parser.service';
@@ -12,9 +12,8 @@ import { PageLoaderComponent } from '../../shared/components/page-loader/page-lo
 @Component({
   selector: 'app-absent-exam-questions',
   standalone: true,
-  imports: [CommonModule, AppShellComponent, LatexHtmlComponent, PageLoaderComponent],
+  imports: [CommonModule, LatexHtmlComponent, PageLoaderComponent],
   template: `
-    <app-shell [title]="examName || 'Question Paper'">
       <div class="qp-head">
         <div>
           <div class="qp-kicker mono-code" *ngIf="examCode">{{ examCode }}</div>
@@ -103,7 +102,6 @@ import { PageLoaderComponent } from '../../shared/components/page-loader/page-lo
           </article>
         </div>
       </ng-container>
-    </app-shell>
   `,
   styles: [`
     .qp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
@@ -142,6 +140,7 @@ export class AbsentExamQuestionsComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionService);
   private readonly parser = inject(ExamParserService);
+  private readonly shell = inject(ShellStateService);
 
   examId = '';
   examCode = '';
@@ -156,6 +155,7 @@ export class AbsentExamQuestionsComponent implements OnInit {
     const state = history.state || {};
     this.examCode = state.examCode || '';
     this.examName = state.examName || 'Question Paper';
+    this.shell.setTitle(this.examName);
     const user = this.session.userData;
     if (!user || !this.examId) return;
 

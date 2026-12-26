@@ -1,14 +1,12 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { StorageItemMeta, StorageService } from '../../core/services/storage.service';
 
 @Component({
   selector: 'app-file-manager',
   standalone: true,
-  imports: [CommonModule, AppShellComponent],
+  imports: [CommonModule],
   template: `
-    <app-shell title="File Manager">
       <div class="d-flex justify-content-between align-items-center mb-3">
         <p class="text-muted small mb-0">Manage locally cached exams, assignments, and progress backups.</p>
         <button class="btn btn-outline-primary btn-sm" (click)="refresh()">
@@ -60,7 +58,6 @@ import { StorageItemMeta, StorageService } from '../../core/services/storage.ser
           </table>
         </div>
       </div>
-    </app-shell>
   `,
 })
 export class FileManagerComponent implements OnInit {

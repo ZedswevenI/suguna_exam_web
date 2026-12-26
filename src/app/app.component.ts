@@ -51,6 +51,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly sync = inject(SyncService);
   private sub?: Subscription;
+  private showTimer: any = null;
   private hideTimer: any = null;
   isNavigating = false;
 
@@ -64,21 +65,34 @@ export class AppComponent implements OnInit, OnDestroy {
           clearTimeout(this.hideTimer);
           this.hideTimer = null;
         }
-        this.isNavigating = true;
+        if (!this.showTimer && !this.isNavigating) {
+          this.showTimer = setTimeout(() => {
+            this.showTimer = null;
+            this.isNavigating = true;
+          }, 180);
+        }
       } else if (
         event instanceof NavigationEnd ||
         event instanceof NavigationCancel ||
         event instanceof NavigationError
       ) {
-        this.hideTimer = setTimeout(() => {
-          this.isNavigating = false;
-        }, 120);
+        if (this.showTimer) {
+          clearTimeout(this.showTimer);
+          this.showTimer = null;
+        }
+        if (this.isNavigating) {
+          this.hideTimer = setTimeout(() => {
+            this.hideTimer = null;
+            this.isNavigating = false;
+          }, 100);
+        }
       }
     });
   }
 
   ngOnDestroy(): void {
     this.sub?.unsubscribe();
+    if (this.showTimer) clearTimeout(this.showTimer);
     if (this.hideTimer) clearTimeout(this.hideTimer);
   }
 }

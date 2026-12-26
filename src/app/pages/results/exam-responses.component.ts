@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
+import { ShellStateService } from '../../shared/components/app-shell/shell-state.service';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
 import { ApiService } from '../../core/services/api.service';
@@ -18,15 +18,14 @@ interface ResponseSection {
 @Component({
   selector: 'app-exam-responses',
   standalone: true,
-  imports: [CommonModule, AppShellComponent, LatexHtmlComponent, PageLoaderComponent],
+  imports: [CommonModule, LatexHtmlComponent, PageLoaderComponent],
   template: `
-    <app-shell [title]="examName || 'My Responses'">
       <div class="resp-head">
         <div>
           <div class="resp-kicker mono-code" *ngIf="examCode">{{ examCode }}</div>
           <h2 class="resp-title">{{ examName }}</h2>
           <p class="resp-sub" *ngIf="completedAt">
-            Submitted on {{ completedAt | date:'dd MMM yyyy, hh:mm a' }}
+            Original paper order · Submitted on {{ completedAt | date:'dd MMM yyyy, hh:mm a' }}
           </p>
         </div>
         <div class="resp-head-actions">
@@ -190,20 +189,19 @@ interface ResponseSection {
           </article>
         </div>
       </ng-container>
-    </app-shell>
   `,
   styles: [`
     .resp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
     .resp-kicker { font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 2px; }
-    .resp-title { font-size: 20px; font-weight: 700; color: #0f172a; margin: 0; letter-spacing: -0.02em; }
+    .resp-title { font-family: var(--font-display); font-size: 22px; font-weight: 700; color: #0b1736; margin: 0; letter-spacing: -0.02em; }
     .resp-sub { font-size: 13px; color: #64748b; margin: 3px 0 0; }
     .resp-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-    .act-btn { height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; border: 1px solid transparent; }
-    .act-btn--primary { background: #121734; color: #fff; }
-    .act-btn--primary:hover { background: #1f2752; }
-    .act-btn--secondary { background: #fff; border-color: #cbd5e1; color: #1e293b; }
-    .act-btn--secondary:hover { background: #f8fafc; border-color: #94a3b8; }
+    .act-btn { height: 38px; padding: 0 16px; border-radius: 9999px; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; border: 1px solid transparent; transition: all 0.15s ease; }
+    .act-btn--primary { background: linear-gradient(90deg, #0b1736 0%, #152a62 55%, #1e3a8a 100%); color: #fff; box-shadow: 0 8px 20px -8px rgba(11, 23, 54, 0.35); }
+    .act-btn--primary:hover { filter: brightness(1.08); }
+    .act-btn--secondary { background: rgba(255, 255, 255, 0.92); border-color: #e2e8f0; color: #0b1736; }
+    .act-btn--secondary:hover { background: #ffffff; border-color: #cbd5e1; }
 
     .err-banner { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 9px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 13px; }
     .info-banner { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 10px; background: #eef2ff; border: 1px solid #c7d2fe; color: #1e293b; font-size: 13px; margin-bottom: 16px; }
@@ -212,19 +210,19 @@ interface ResponseSection {
     .pub-link { margin-left: auto; border: 0; background: #166534; color: #fff; font-size: 12.5px; font-weight: 600; padding: 6px 12px; border-radius: 7px; cursor: pointer; }
 
     .sum-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .sum-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 18px; display: flex; flex-direction: column; gap: 2px; }
+    .sum-card { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.95); box-shadow: 0 10px 32px -14px rgba(11, 23, 54, 0.08); border-radius: 18px; padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; }
     .sum-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; }
-    .sum-val { font-size: 22px; font-weight: 700; color: #0f172a; }
-    .c-navy { color: #121734; }
+    .sum-val { font-size: 22px; font-weight: 700; color: #0b1736; }
+    .c-navy { color: #0b1736; }
     .c-muted { color: #64748b; }
 
     .sec-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-    .sec-tab { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #cbd5e1; background: #fff; color: #475569; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 8px; cursor: pointer; }
-    .sec-tab.active { background: #121734; border-color: #121734; color: #fff; }
+    .sec-tab { display: inline-flex; align-items: center; gap: 7px; border: 1px solid transparent; background: #eef3fa; color: #475569; font-size: 12.5px; font-weight: 600; padding: 7px 15px; border-radius: 9999px; cursor: pointer; }
+    .sec-tab.active { background: #0b1736; border-color: #0b1736; color: #fff; }
     .tab-count { font-size: 11px; font-weight: 700; opacity: 0.78; }
 
     .q-list { display: flex; flex-direction: column; gap: 14px; }
-    .q-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+    .q-card { background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.98); box-shadow: 0 10px 32px -14px rgba(11, 23, 54, 0.08); border-radius: 20px; overflow: hidden; }
     .q-head { padding: 10px 18px; border-bottom: 1px solid #eef2f6; background: #fafbfc; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
     .q-head-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .q-num { font-size: 12.5px; font-weight: 700; color: #fff; background: #121734; padding: 2px 9px; border-radius: 5px; }
@@ -264,6 +262,7 @@ export class ExamResponsesComponent implements OnInit {
   readonly router = inject(Router);
   private readonly api = inject(ApiService);
   private readonly parser = inject(ExamParserService);
+  private readonly shell = inject(ShellStateService);
 
   examId = '';
   examCode = '';
@@ -286,6 +285,7 @@ export class ExamResponsesComponent implements OnInit {
     const state = history.state || {};
     this.examCode = state.examCode || '';
     this.examName = state.examName || 'My Responses';
+    this.shell.setTitle(this.examName);
     if (!this.examId) {
       this.errorMessage = 'Invalid exam link.';
       return;
@@ -297,6 +297,7 @@ export class ExamResponsesComponent implements OnInit {
         const d = res.data;
         this.examCode = d.examCode || this.examCode;
         this.examName = d.examName || this.examName;
+        this.shell.setTitle(this.examName);
         this.completedAt = d.completedAt || null;
         this.totalQuestions = Number(d.totalQuestions || 0);
         this.answeredCount = Number(d.answeredCount || 0);

@@ -120,6 +120,7 @@ export interface Question {
   sectionSortOrder?: number | null;
   options: string[];
   optionKeys?: string[];
+  visualLabels?: boolean;
   matchPairs?: MatchPair[] | null;
   minRange?: number | null;
   maxRange?: number | null;
@@ -161,6 +162,8 @@ export interface SavedQuestionState {
 }
 
 export interface ExamProgressBackup {
+  draftVersion?: number;
+  dirtyDraft?: boolean;
   testKey: string; // e.g. exam_<examId> or test_<testId>
   isExamMode: boolean;
   startedAtMs: number;
@@ -179,6 +182,7 @@ export interface ExamProgressBackup {
 }
 
 export interface WebExamAttempt {
+  shuffleVersion?: number;
   attemptId: string;
   startedAt: number;
   deadline: number;

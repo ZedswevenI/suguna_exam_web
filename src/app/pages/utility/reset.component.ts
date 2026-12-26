@@ -1,16 +1,14 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { StorageService } from '../../core/services/storage.service';
 import { SyncService } from '../../core/services/sync.service';
 
 @Component({
   selector: 'app-reset',
   standalone: true,
-  imports: [CommonModule, AppShellComponent],
+  imports: [CommonModule],
   template: `
-    <app-shell title="Clear Cache / Reset">
       <div class="card border-0 shadow-sm rounded-4 p-4" style="max-width: 600px;">
         <h5 class="fw-bold text-danger mb-2">
           <i class="fa-solid fa-triangle-exclamation me-2"></i>
@@ -36,7 +34,6 @@ import { SyncService } from '../../core/services/sync.service';
           <button class="btn btn-light" (click)="router.navigate(['/exams'])">Cancel</button>
         </div>
       </div>
-    </app-shell>
   `,
 })
 export class ResetComponent {

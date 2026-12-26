@@ -30,12 +30,7 @@ export class SessionService {
 
   constructor() {
     this.currentUser = this.storage.getUser();
-    this.api.onSessionExpired = () => {
-      this.currentUser = null;
-      this.selectedSubject = null;
-      this.selectedTopic = null;
-      this.selectedSubtopic = null;
-    };
+    this.api.onSessionExpired = () => this.resetContext();
     let checking = false;
     const check = async () => {
       if (checking || !this.isLoggedIn || !navigator.onLine
@@ -63,23 +58,37 @@ export class SessionService {
   }
 
   get isLoggedIn(): boolean {
-    return !!this.userData;
+    return !!this.userData?.sessionToken;
+  }
+
+  private resetContext(): void {
+    this.currentUser = null;
+    this.currentTestId = '';
+    this.isNewTest = false;
+    this.isRetest = false;
+    this.isCompletedAssignment = false;
+    this.selectedSubject = null;
+    this.selectedTopic = null;
+    this.selectedSubtopic = null;
+    this.selectedSub = '';
+    this.selectedCategory = '';
+    this.storedAssignmentData = null;
+    this.api.clearMedia();
   }
 
   setSession(res: StudentLoginResponse): void {
-    this.api.clearMedia();
-    this.currentUser = res;
+    if (!res.data?.sessionToken || !res.data.tenantId || !res.data.admissionNo) {
+      throw new Error('Incomplete web session');
+    }
     this.storage.saveUser(res);
+    this.resetContext();
+    this.currentUser = res;
   }
 
   logout(): void {
     void this.api.revokeWebSession().catch(() => {});
-    this.currentUser = null;
-    this.selectedSubject = null;
-    this.selectedTopic = null;
-    this.selectedSubtopic = null;
+    this.resetContext();
     this.storage.clearUser();
-    this.api.clearMedia();
     this.router.navigate(['/login']);
   }
 }

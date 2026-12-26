@@ -4,7 +4,6 @@ import { RouterModule } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { ExamParserService } from '../../core/services/exam-parser.service';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { LatexHtmlComponent } from '../../shared/components/latex-html/latex-html.component';
 import { PageLoaderComponent } from '../../shared/components/page-loader/page-loader.component';
 import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-message.util';
@@ -21,12 +20,10 @@ interface SubjectTab {
   imports: [
     CommonModule,
     RouterModule,
-    AppShellComponent,
     LatexHtmlComponent,
     PageLoaderComponent,
   ],
   template: `
-    <app-shell title="Bookmarked Questions">
       <div class="bm-page">
         <!-- Top Header -->
         <div class="bm-header">
@@ -227,7 +224,6 @@ interface SubjectTab {
           </div>
         </ng-container>
       </div>
-    </app-shell>
   `,
   styles: [`
     .bm-page {
@@ -247,15 +243,16 @@ interface SubjectTab {
 
     .bm-title {
       margin: 0;
-      font-size: 22px;
-      font-weight: 800;
-      color: #0f172a;
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 700;
+      color: #0b1736;
       letter-spacing: -0.02em;
     }
 
     .bm-sub {
       margin: 4px 0 0;
-      font-size: 13.5px;
+      font-size: 13px;
       color: #64748b;
     }
 
@@ -268,24 +265,24 @@ interface SubjectTab {
     .font-ctrl {
       display: inline-flex;
       align-items: center;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(226, 232, 240, 0.95);
+      border-radius: 9999px;
       overflow: hidden;
     }
 
     .font-btn {
       border: 0;
       background: transparent;
-      padding: 7px 10px;
+      padding: 7px 12px;
       font-size: 12px;
       font-weight: 700;
-      color: #334155;
+      color: #0b1736;
       cursor: pointer;
     }
 
     .font-btn:hover:not(:disabled) {
-      background: #f1f5f9;
+      background: #eef3fa;
     }
 
     .font-btn:disabled {
@@ -306,61 +303,66 @@ interface SubjectTab {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 8px 14px;
-      border-radius: 10px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #1e293b;
-      font-size: 13px;
+      height: 36px;
+      padding: 0 15px;
+      border-radius: 9999px;
+      border: 1px solid rgba(226, 232, 240, 0.95);
+      background: rgba(255, 255, 255, 0.92);
+      color: #0b1736;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
     }
 
     .refresh-btn:hover:not(:disabled) {
-      background: #f8fafc;
-      border-color: #94a3b8;
+      background: #ffffff;
+      border-color: #cbd5e1;
     }
 
     .tabs-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
       padding: 10px 12px;
       margin-bottom: 18px;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 10px 32px -14px rgba(11, 23, 54, 0.08);
+      border-radius: 18px;
     }
 
     .subj-tab {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 8px 14px;
-      border-radius: 10px;
-      border: 1px solid #e2e8f0;
-      background: #f8fafc;
-      color: #334155;
-      font-size: 13px;
+      padding: 7px 14px;
+      border-radius: 9999px;
+      border: 1px solid transparent;
+      background: #eef3fa;
+      color: #475569;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
+      transition: all 0.15s ease;
     }
 
     .subj-tab:hover {
-      background: #eff6ff;
-      border-color: #bfdbfe;
-      color: #1d4ed8;
+      background: #e2e9f5;
+      color: #0b1736;
     }
 
     .subj-tab--active {
-      background: #2563eb;
-      border-color: #2563eb;
+      background: #0b1736;
+      border-color: #0b1736;
       color: #ffffff;
+      box-shadow: 0 4px 10px -4px rgba(11, 23, 54, 0.3);
     }
 
     .subj-tab--active:hover {
-      background: #1d4ed8;
-      border-color: #1d4ed8;
+      background: #152a62;
+      border-color: #152a62;
       color: #ffffff;
     }
 
@@ -372,15 +374,15 @@ interface SubjectTab {
       height: 20px;
       padding: 0 6px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
-      background: rgba(15, 23, 42, 0.08);
-      color: inherit;
+      background: #ffffff;
+      color: #475569;
     }
 
     .subj-tab--active .subj-tab-count {
-      background: rgba(255, 255, 255, 0.22);
-      color: #ffffff;
+      background: rgba(255, 255, 255, 0.16);
+      color: #e5b94e;
     }
 
     .cards-stack {
@@ -390,11 +392,13 @@ interface SubjectTab {
     }
 
     .q-card {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.98);
+      border-radius: 20px;
       overflow: hidden;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      box-shadow: 0 10px 32px -14px rgba(11, 23, 54, 0.08);
       content-visibility: auto;
       contain-intrinsic-size: 280px;
     }

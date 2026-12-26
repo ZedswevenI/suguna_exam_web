@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged, skip } from 'rxjs';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { StorageService } from '../../core/services/storage.service';
 import { SyncService } from '../../core/services/sync.service';
 import { sanitizeApiMessage } from '../../core/utils/error-message.util';
@@ -11,9 +10,8 @@ import { sanitizeApiMessage } from '../../core/utils/error-message.util';
 @Component({
   selector: 'app-test-analysis',
   standalone: true,
-  imports: [CommonModule, AppShellComponent],
+  imports: [CommonModule],
   template: `
-    <app-shell title="Assignment Summary">
       <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div>
@@ -97,7 +95,6 @@ import { sanitizeApiMessage } from '../../core/utils/error-message.util';
           </table>
         </div>
       </div>
-    </app-shell>
   `,
 })
 export class TestAnalysisComponent implements OnInit {

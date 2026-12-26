@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
+import { ShellStateService } from '../../shared/components/app-shell/shell-state.service';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { StorageService } from '../../core/services/storage.service';
@@ -13,9 +13,8 @@ import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-m
 @Component({
   selector: 'app-topic-assignments',
   standalone: true,
-  imports: [CommonModule, AppShellComponent],
+  imports: [CommonModule],
   template: `
-    <app-shell [title]="subjectName || 'Topics'">
       <div class="d-flex align-items-center justify-content-between mb-3">
         <button class="btn btn-outline-secondary btn-sm" (click)="goBack()">
           <i class="fa-solid fa-arrow-left me-1"></i> Back to Subjects
@@ -75,7 +74,6 @@ import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-m
           </div>
         </div>
       </div>
-    </app-shell>
   `,
   styles: [`
     .last-no-border:last-child { border-bottom: 0 !important; padding-bottom: 0 !important; margin-bottom: 0 !important; }
@@ -90,6 +88,7 @@ export class TopicAssignmentsComponent implements OnInit {
   private readonly network = inject(NetworkService);
   private readonly parser = inject(ExamParserService);
   private readonly sync = inject(SyncService);
+  private readonly shell = inject(ShellStateService);
 
   subjectName = '';
   classNo = 0;
@@ -108,6 +107,7 @@ export class TopicAssignmentsComponent implements OnInit {
       this.route.snapshot.queryParamMap.get('subjectName') ||
       this.session.selectedSubject?.subjectName ||
       '';
+    if (this.subjectName) this.shell.setTitle(this.subjectName);
     this.classNo =
       Number(this.route.snapshot.queryParamMap.get('classNo')) ||
       this.session.userData?.classNo ||

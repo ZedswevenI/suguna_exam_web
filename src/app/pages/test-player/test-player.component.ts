@@ -1,4 +1,5 @@
-import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
+import { applyExamOrder } from '../../core/utils/exam-order';
+import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -38,7 +39,7 @@ import {
             [class.tp-status--offline]="!(network.online$ | async)"
           >
             <span class="tp-status-dot"></span>
-            <span>{{ (network.online$ | async) ? 'Online' : 'Offline · Saving locally' }}</span>
+            <span role="status">{{ saveStatus }}</span>
           </span>
         </div>
 
@@ -103,6 +104,7 @@ import {
         </div>
       </header>
 
+      <div *ngIf="draftWarning" class="alert alert-warning m-2" role="status">{{ draftWarning }}</div>
       <div *ngIf="progressSaveError" class="alert alert-danger m-2" role="alert">
         {{ progressSaveError }}
       </div>
@@ -503,68 +505,95 @@ import {
         </div>
       </div>
 
-      <!-- Submit Confirmation / 1st Violation Modal -->
-      <div *ngIf="showSubmitModal" class="modal fade show d-block" tabindex="-1"
-           style="background-color: rgba(15, 23, 42, 0.65);">
+      <!-- Submit Confirmation Modal -->
+      <div *ngIf="showSubmitModal" class="modal fade show d-block tp-modal-backdrop" tabindex="-1" style="z-index: 1070;">
         <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 bg-white overflow-hidden" style="border-radius: 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);">
-            <div class="modal-header border-0 py-3 px-4"
-                 [style.background-color]="lockViolationMessage ? '#b91c1c' : '#ffffff'"
-                 [class.text-white]="!!lockViolationMessage">
-              <h5 class="modal-title fw-bold d-flex align-items-center gap-2 mb-0">
-                <i *ngIf="lockViolationMessage" class="fa-solid fa-shield-halved fs-4 text-white"></i>
-                <span>{{ lockViolationMessage ? 'MALPRACTICE WARNING — SCREEN LOCK' : 'Confirm Test Submission' }}</span>
-              </h5>
-              <button type="button" class="btn-close" [class.btn-close-white]="!!lockViolationMessage" (click)="returnToExam()" [disabled]="isSubmitting"></button>
+          <div class="modal-content border-0 bg-white overflow-hidden tp-modal-card">
+            <div class="modal-header border-0 py-3 px-4 text-white tp-modal-head--navy">
+              <div>
+                <div class="tp-modal-kicker">FINISH EXAMINATION</div>
+                <h5 class="modal-title fw-bold mb-0 font-display">Confirm Test Submission</h5>
+              </div>
+              <button type="button" class="btn-close btn-close-white" (click)="closeSubmitModal()" [disabled]="isSubmitting" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-              <div *ngIf="lockViolationMessage"
-                   class="p-3 rounded-3 mb-3"
-                   style="background-color: #fef2f2; border: 1px solid #fecaca;">
-                <div class="fw-bold fs-5 d-flex align-items-center gap-2 mb-2" style="color: #991b1b;">
-                  <i class="fa-solid fa-triangle-exclamation"></i>
-                  <span>Screen Lock Violation Detected</span>
+              <div class="tp-sum-grid mb-4">
+                <div class="tp-sum-tile tp-sum-tile--ok">
+                  <div class="tp-sum-num tabular-nums">{{ countByStatus('answered') + countByStatus('answeredAndMarked') }}</div>
+                  <div class="tp-sum-label">Answered</div>
                 </div>
-                <p class="small mb-3" style="color: #1f2937; line-height: 1.5;">
-                  {{ lockViolationMessage }} Leaving the exam screen again will pause your exam until an invigilator resumes it.
-                </p>
-                <div *ngIf="leaveAttempts > 0" class="px-3 py-1 rounded-pill d-inline-flex align-items-center gap-2 fw-bold small"
-                     style="background-color: #b91c1c; color: #ffffff;">
-                  <i class="fa-solid fa-triangle-exclamation"></i>
-                  <span>Malpractice Warnings: {{ leaveAttempts }}</span>
+                <div class="tp-sum-tile tp-sum-tile--bad">
+                  <div class="tp-sum-num tabular-nums">{{ countByStatus('notAnswered') }}</div>
+                  <div class="tp-sum-label">Not Ans</div>
+                </div>
+                <div class="tp-sum-tile tp-sum-tile--warn">
+                  <div class="tp-sum-num tabular-nums">{{ countByStatus('markedForReview') }}</div>
+                  <div class="tp-sum-label">Marked</div>
+                </div>
+                <div class="tp-sum-tile tp-sum-tile--skip">
+                  <div class="tp-sum-num tabular-nums">{{ countByStatus('notVisited') }}</div>
+                  <div class="tp-sum-label">Not Visited</div>
                 </div>
               </div>
 
-              <div class="row g-2 text-center mb-3">
-                <div class="col-3"><div class="p-2 rounded bg-success-subtle text-success fw-bold">{{ countByStatus('answered') + countByStatus('answeredAndMarked') }}</div><small>Answered</small></div>
-                <div class="col-3"><div class="p-2 rounded bg-danger-subtle text-danger fw-bold">{{ countByStatus('notAnswered') }}</div><small>Not Ans</small></div>
-                <div class="col-3"><div class="p-2 rounded bg-warning-subtle text-warning fw-bold">{{ countByStatus('markedForReview') }}</div><small>Marked</small></div>
-                <div class="col-3"><div class="p-2 rounded bg-light fw-bold">{{ countByStatus('notVisited') }}</div><small>Not Visited</small></div>
-              </div>
-
-              <label class="form-label small fw-semibold">Type <code>SUBMIT</code> to confirm</label>
+              <label class="form-label small fw-semibold text-secondary mb-2">Type <code class="tp-submit-code">SUBMIT</code> to confirm</label>
               <input
                 type="text"
-                class="form-control"
+                class="tp-modal-input"
                 [(ngModel)]="submitConfirmText"
                 placeholder="SUBMIT"
+                autocomplete="off"
                 [disabled]="isSubmitting"
               />
-              <div *ngIf="submitError" class="alert alert-danger py-2 small mt-3 mb-0">
+              <div *ngIf="submitError" class="alert alert-danger py-2 small mt-3 mb-0 rounded-3">
                 {{ submitError }}
               </div>
             </div>
-            <div class="modal-footer border-0">
-              <button class="btn btn-outline-primary" (click)="returnToExam()" [disabled]="isSubmitting">
-                <i class="fa-solid fa-expand me-1"></i> Return to Exam
+            <div class="modal-footer border-0 px-4 pb-4 pt-1 gap-2">
+              <button type="button" class="tp-btn tp-btn--ghost" (click)="closeSubmitModal()" [disabled]="isSubmitting">
+                Cancel
               </button>
               <button
-                class="btn btn-success fw-semibold"
+                type="button"
+                class="tp-btn tp-btn--success"
                 [disabled]="submitConfirmText.trim().toUpperCase() !== 'SUBMIT' || isSubmitting"
                 (click)="confirmSubmit()"
               >
-                <span *ngIf="isSubmitting" class="spinner-border spinner-border-sm me-1"></span>
-                {{ isSubmitting ? 'Submitting...' : 'Confirm Submit' }}
+                <span *ngIf="isSubmitting" class="spinner-border spinner-border-sm"></span>
+                <i *ngIf="!isSubmitting" class="fa-solid fa-check"></i>
+                <span>{{ isSubmitting ? 'Submitting...' : 'Confirm Submit' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1st Malpractice Violation Warning Modal (separate from Submit) -->
+      <div *ngIf="isExamMode && lockViolationMessage && !isPaused && !isSubmitting"
+           class="modal fade show d-block tp-modal-backdrop" tabindex="-1" style="z-index: 1085;">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content border-0 bg-white overflow-hidden tp-modal-card text-center">
+            <div class="py-3 px-4 text-white fw-bold d-flex align-items-center justify-content-center gap-2 tp-modal-head--danger">
+              <i class="fa-solid fa-shield-halved fs-5"></i>
+              <span>MALPRACTICE WARNING — SCREEN LOCK</span>
+            </div>
+            <div class="p-4 p-md-5 bg-white">
+              <div class="tp-warn-icon mx-auto mb-3">
+                <i class="fa-solid fa-triangle-exclamation fs-3"></i>
+              </div>
+              <h4 class="fw-bold font-display mb-2" style="color: #0b1736;">Screen Lock Violation Detected</h4>
+              <p class="small mb-3 mx-auto" style="color: #475569; line-height: 1.6; max-width: 380px;">
+                {{ lockViolationMessage }} Leaving the exam screen again will pause your exam until an invigilator resumes it.
+              </p>
+              <div *ngIf="leaveAttempts > 0" class="mb-4">
+                <span class="tp-warn-pill">
+                  <i class="fa-solid fa-triangle-exclamation"></i>
+                  <span>Malpractice Warnings: {{ leaveAttempts }}</span>
+                </span>
+              </div>
+              <button type="button" class="tp-btn tp-btn--danger w-100 justify-content-center" style="height: 44px;" (click)="returnToExam()">
+                <i class="fa-solid fa-expand"></i>
+                <span>Return to Exam (Fullscreen)</span>
               </button>
             </div>
           </div>
@@ -593,7 +622,9 @@ import {
                 {{ pauseReason || 'You left the exam screen multiple times.' }}
               </p>
               <p class="small mb-4" style="color: #374151; line-height: 1.55;">
-                Your answers are safely saved. Answering is locked until an invigilator resumes your exam from the Academic Portal. Note that your exam deadline continues according to exam policy.
+                Answering is locked. The timer continues while paused. Contact the invigilator now.
+                <strong class="d-block">Time remaining {{ formattedTime }}</strong>
+                <span class="d-block">{{ progressSaveError || draftWarning }}</span>
               </p>
               <div class="mb-4">
                 <span class="px-4 py-2 rounded-pill d-inline-flex align-items-center gap-2 fw-bold"
@@ -613,9 +644,8 @@ import {
       </div>
 
       <!-- Fullscreen Lock Prompt (shown if browser is not in fullscreen during an exam) -->
-      <div *ngIf="isExamMode && needsFullscreenLock && !isPaused && !showSubmitModal && !isSubmitting"
-           class="modal fade show d-block" tabindex="-1"
-           style="background-color: rgba(15, 23, 42, 0.65); z-index: 1080;">
+      <div *ngIf="isExamMode && needsFullscreenLock && !lockViolationMessage && !isPaused && !showSubmitModal && !isSubmitting"
+           class="modal fade show d-block tp-modal-backdrop" tabindex="-1" style="z-index: 1080;">
         <div class="modal-dialog modal-dialog-centered">
           <div class="modal-content border-0 bg-white text-center overflow-hidden"
                style="border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);">
@@ -698,66 +728,67 @@ import {
   `,
   styles: [`
     :host { display: block; }
-    .tp-shell { display: flex; flex-direction: column; height: 100vh; background: #f4f6f9; overflow: hidden; }
+    .tp-shell { display: flex; flex-direction: column; height: 100vh; background: #f3f6fb; overflow: hidden; }
 
     /* Top Header */
     .tp-header {
-      background: #121734;
+      background: linear-gradient(90deg, #0b1736 0%, #152a62 60%, #1e3a8a 100%);
       color: #fff;
-      padding: 10px 18px;
+      padding: 10px 20px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      border-bottom: 1px solid #202a52;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
       flex-shrink: 0;
     }
     .tp-head-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
-    .tp-title { font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
-    .tp-code { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 5px; background: rgba(255,255,255,0.12); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.16); }
-    .tp-status { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+    .tp-title { font-family: var(--font-display); font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+    .tp-code { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 9999px; background: rgba(255,255,255,0.12); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.16); }
+    .tp-status { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; padding: 4px 11px; border-radius: 9999px; }
     .tp-status-dot { width: 7px; height: 7px; border-radius: 50%; }
-    .tp-status--online { background: rgba(22, 163, 74, 0.18); color: #86efac; }
-    .tp-status--online .tp-status-dot { background: #22c55e; }
+    .tp-status--online { background: rgba(16, 185, 129, 0.2); color: #a7f3d0; }
+    .tp-status--online .tp-status-dot { background: #34d399; }
     .tp-status--offline { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
     .tp-status--offline .tp-status-dot { background: #f59e0b; }
 
     .tp-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .tp-seg { display: inline-flex; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 7px; overflow: hidden; }
-    .tp-seg button { background: transparent; border: 0; color: #cbd5e1; font-size: 12px; font-weight: 600; height: 32px; padding: 0 10px; cursor: pointer; }
-    .tp-seg button:hover { color: #fff; background: rgba(255,255,255,0.08); }
-    .tp-seg button.active { background: #fff; color: #121734; }
+    .tp-seg { display: inline-flex; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 9999px; padding: 2px; }
+    .tp-seg button { background: transparent; border: 0; color: #cbd5e1; font-size: 11.5px; font-weight: 600; height: 28px; padding: 0 10px; border-radius: 9999px; cursor: pointer; }
+    .tp-seg button:hover { color: #fff; background: rgba(255,255,255,0.1); }
+    .tp-seg button.active { background: #fff; color: #0b1736; }
 
     .tp-util-btn {
-      height: 32px; padding: 0 11px; border-radius: 7px;
+      height: 34px; padding: 0 13px; border-radius: 9999px;
       border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08);
-      color: #f1f5f9; font-size: 12.5px; font-weight: 600;
+      color: #f1f5f9; font-size: 12px; font-weight: 600;
       display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
     }
     .tp-util-btn:hover, .tp-util-btn.active { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.35); color: #fff; }
 
     .tp-timer {
-      height: 32px; padding: 0 12px; border-radius: 7px;
-      background: rgba(245, 196, 0, 0.16); color: #f5c400; border: 1px solid rgba(245, 196, 0, 0.35);
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-      font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px;
+      height: 34px; padding: 0 14px; border-radius: 9999px;
+      background: rgba(229, 185, 78, 0.18); color: #f6d57a; border: 1px solid rgba(229, 185, 78, 0.4);
+      font-family: var(--font-mono);
+      font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px;
     }
-    .tp-timer--warn { background: #f59e0b; color: #111827; border-color: #d97706; }
+    .tp-timer--warn { background: #f59e0b; color: #0b1736; border-color: #d97706; }
     .tp-timer--danger { background: #dc2626; color: #fff; border-color: #b91c1c; }
 
     .tp-submit-top {
-      height: 32px; padding: 0 14px; border-radius: 7px; border: 0;
-      background: #16a34a; color: #fff; font-size: 12.5px; font-weight: 700;
+      height: 34px; padding: 0 16px; border-radius: 9999px; border: 0;
+      background: #10b981; color: #fff; font-size: 12.5px; font-weight: 700;
       display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
     }
-    .tp-submit-top:hover { background: #15803d; }
+    .tp-submit-top:hover { background: #059669; }
 
     /* Sub Bar */
     .tp-subbar {
       background: #fff;
       border-bottom: 1px solid #e2e8f0;
-      padding: 8px 18px;
+      padding: 9px 20px;
       display: flex;
       align-items: center;
       gap: 10px;
@@ -765,154 +796,157 @@ import {
       flex-shrink: 0;
     }
     .tp-sub-tabs, .tp-cat-tabs { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .tp-sub-tabs { background: #eef3fa; padding: 3px; border-radius: 9999px; }
     .tp-sub-tab {
-      height: 30px; padding: 0 12px; border-radius: 7px;
-      border: 1px solid transparent; background: transparent;
-      color: #475569; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+      height: 30px; padding: 0 13px; border-radius: 9999px;
+      border: 0; background: transparent;
+      color: #475569; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
     }
-    .tp-sub-tab:hover { background: #f1f5f9; color: #0f172a; }
-    .tp-sub-tab.active { background: #121734; color: #fff; }
-    .tp-sub-sep { width: 1px; height: 20px; background: #cbd5e1; flex-shrink: 0; }
+    .tp-sub-tab:hover { color: #0b1736; }
+    .tp-sub-tab.active { background: #0b1736; color: #fff; }
+    .tp-sub-sep { width: 1px; height: 22px; background: #e2e8f0; flex-shrink: 0; }
 
     .tp-cat-chip {
-      height: 30px; padding: 0 11px; border-radius: 999px;
-      border: 1px solid #cbd5e1; background: #fff;
-      color: #334155; font-size: 12px; font-weight: 600;
+      height: 30px; padding: 0 12px; border-radius: 9999px;
+      border: 1px solid #e2e8f0; background: #fff;
+      color: #475569; font-size: 12px; font-weight: 600;
       display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
     }
-    .tp-cat-chip:hover { border-color: #94a3b8; background: #f8fafc; }
-    .tp-cat-chip.active { background: #eef2ff; border-color: #121734; color: #121734; }
-    .tp-cat-count { font-size: 11px; font-weight: 700; opacity: 0.72; }
+    .tp-cat-chip:hover { border-color: #cbd5e1; background: #f8fafc; color: #0b1736; }
+    .tp-cat-chip.active { background: #eef3fa; border-color: #0b1736; color: #0b1736; }
+    .tp-cat-count { font-size: 10.5px; font-weight: 700; opacity: 0.72; }
 
     /* Body Layout */
     .tp-body { flex: 1; display: flex; overflow: hidden; min-height: 0; }
-    .tp-main { flex: 1; overflow-y: auto; padding: 20px 22px 28px; min-width: 0; }
+    .tp-main { flex: 1; overflow-y: auto; padding: 22px 24px 28px; min-width: 0; }
 
     .tp-card {
       max-width: 960px; margin: 0 auto;
-      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      background: #fff; border: 1px solid rgba(226, 232, 240, 0.9); border-radius: 20px;
+      box-shadow: 0 12px 34px -16px rgba(11, 23, 54, 0.1);
       min-width: 0;
     }
     .tp-card-head {
-      padding: 12px 20px; background: #fafbfc; border-bottom: 1px solid #eef2f6;
-      border-radius: 12px 12px 0 0;
+      padding: 13px 22px; background: #fafbfd; border-bottom: 1px solid #eef2f6;
+      border-radius: 20px 20px 0 0;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
     }
     .tp-qmeta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .tp-qnum { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 6px; background: #121734; color: #fff; }
-    .tp-qtype { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 6px; background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
-    .tp-mark { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
-    .tp-mark--pos { background: #dcfce7; color: #166534; }
-    .tp-mark--neg { background: #fee2e2; color: #991b1b; }
+    .tp-qnum { font-size: 12.5px; font-weight: 700; padding: 4px 11px; border-radius: 9999px; background: #0b1736; color: #fff; }
+    .tp-qtype { font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 9999px; background: #eef3fa; color: #334155; }
+    .tp-mark { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 9999px; }
+    .tp-mark--pos { background: #ecfdf5; color: #047857; }
+    .tp-mark--neg { background: #fef2f2; color: #b91c1c; }
 
-    .tp-qactions { display: flex; align-items: center; gap: 6px; }
+    .tp-qactions { display: flex; align-items: center; gap: 7px; }
     .tp-icon-btn {
-      width: 32px; height: 32px; border-radius: 7px; border: 1px solid #cbd5e1;
+      width: 34px; height: 34px; border-radius: 9999px; border: 1px solid #e2e8f0;
       background: #fff; color: #64748b; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
     }
-    .tp-icon-btn:hover { background: #f8fafc; color: #0f172a; border-color: #94a3b8; }
+    .tp-icon-btn:hover { background: #f8fafc; color: #0b1736; border-color: #cbd5e1; }
     .tp-icon-btn--bookmarked { background: #fefce8; border-color: #facc15; color: #ca8a04; }
     .tp-icon-btn--report:hover { background: #fef2f2; border-color: #fca5a5; color: #dc2626; }
 
-    .tp-card-body { padding: 22px 24px; min-width: 0; }
-    .tp-passage { padding: 14px 16px; margin-bottom: 20px; border-radius: 8px; background: #f8fafc; border-left: 3px solid #121734; min-width: 0; overflow-wrap: anywhere; }
+    .tp-card-body { padding: 24px 26px; min-width: 0; }
+    .tp-passage { padding: 15px 18px; margin-bottom: 20px; border-radius: 14px; background: #f8fafc; border-left: 3px solid #0b1736; min-width: 0; overflow-wrap: anywhere; }
     .tp-passage-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; color: #475569; margin-bottom: 6px; }
-    .tp-stem { margin-bottom: 22px; color: #0f172a; line-height: 1.65; min-width: 0; overflow-wrap: anywhere; }
+    .tp-stem { margin-bottom: 22px; color: #0b1736; line-height: 1.65; min-width: 0; overflow-wrap: anywhere; }
 
-    .tp-options { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .tp-options { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
     .option-card {
       cursor: pointer; transition: all 0.12s ease;
-      background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
-      padding: 13px 16px; display: flex; align-items: flex-start; gap: 12px;
+      background: #fff; border: 1.5px solid #e2e8f0; border-radius: 14px;
+      padding: 13px 16px; display: flex; align-items: center; gap: 13px;
       min-width: 0; max-width: 100%; overflow-wrap: anywhere;
     }
-    .option-card:hover { background: #f8fafc; border-color: #94a3b8; }
-    .option-card.selected { background: #eef2ff; border-color: #121734; box-shadow: 0 0 0 1px #121734; }
+    .option-card:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .option-card.selected { background: #eef3fa; border-color: #0b1736; box-shadow: 0 0 0 1px #0b1736; }
     .option-badge {
-      width: 28px; height: 28px; border-radius: 7px;
+      width: 30px; height: 30px; border-radius: 9999px;
       background: #f1f5f9; color: #1e293b; font-weight: 700; font-size: 12.5px;
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
       border: 1px solid #e2e8f0;
     }
-    .option-card.selected .option-badge { background: #121734; color: #fff; border-color: #121734; }
+    .option-card.selected .option-badge { background: #0b1736; color: #fff; border-color: #0b1736; }
 
-    .tp-num-box { max-width: 320px; margin-top: 8px; }
+    .tp-num-box { max-width: 340px; margin-top: 8px; }
     .tp-num-label { display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; }
     .tp-num-input {
-      width: 100%; height: 46px; padding: 0 14px; border-radius: 9px;
-      border: 1.5px solid #cbd5e1; font-size: 16px; font-weight: 600; color: #0f172a;
-      background: #fff; outline: none;
+      width: 100%; height: 48px; padding: 0 18px; border-radius: 9999px;
+      border: 1.5px solid transparent; font-size: 16px; font-weight: 600; color: #0b1736;
+      background: #eef3fa; outline: none;
     }
-    .tp-num-input:focus { border-color: #121734; box-shadow: 0 0 0 3px rgba(18, 23, 52, 0.1); }
+    .tp-num-input:focus { background: #fff; border-color: rgba(59, 130, 246, 0.4); box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1); }
     .tp-textarea {
-      width: 100%; padding: 12px 14px; border-radius: 9px;
-      border: 1.5px solid #cbd5e1; font-size: 14px; color: #0f172a; outline: none;
+      width: 100%; padding: 14px 16px; border-radius: 14px;
+      border: 1.5px solid #cbd5e1; font-size: 14px; color: #0b1736; outline: none;
     }
-    .tp-textarea:focus { border-color: #121734; box-shadow: 0 0 0 3px rgba(18, 23, 52, 0.1); }
-    .tp-match-table thead th { background: #f8fafc; font-size: 12.5px; color: #334155; }
+    .tp-textarea:focus { border-color: #0b1736; box-shadow: 0 0 0 3px rgba(11, 23, 54, 0.1); }
+    .tp-match-table thead th { background: #eef3fa; font-size: 12.5px; color: #0b1736; }
 
     /* Action Footer */
     .tp-card-foot {
-      padding: 14px 20px; background: #fafbfc; border-top: 1px solid #eef2f6;
-      border-radius: 0 0 12px 12px;
+      padding: 14px 22px; background: #fafbfd; border-top: 1px solid #eef2f6;
+      border-radius: 0 0 20px 20px;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
     }
     .tp-foot-group { display: flex; flex-wrap: wrap; gap: 8px; }
     .tp-btn {
-      height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      height: 38px; padding: 0 16px; border-radius: 9999px; font-size: 12.5px; font-weight: 600;
       display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
       border: 1px solid transparent; transition: all 0.12s ease;
     }
     .tp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .tp-btn--ghost { background: #fff; border-color: #cbd5e1; color: #334155; }
+    .tp-btn--ghost { background: #fff; border-color: #cbd5e1; color: #0b1736; }
     .tp-btn--ghost:hover:not(:disabled) { background: #f1f5f9; border-color: #94a3b8; }
     .tp-btn--danger-ghost { background: #fff; border-color: #fecaca; color: #b91c1c; }
     .tp-btn--danger-ghost:hover { background: #fef2f2; border-color: #f87171; }
+    .tp-btn--danger { background: linear-gradient(90deg, #b91c1c 0%, #dc2626 100%); color: #fff; }
+    .tp-btn--danger:hover { filter: brightness(1.06); }
     .tp-btn--amber { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
     .tp-btn--amber:hover { background: #fde68a; }
     .tp-btn--purple { background: #ede9fe; border-color: #c4b5fd; color: #5b21b6; }
     .tp-btn--purple:hover { background: #ddd6fe; }
-    .tp-btn--primary { background: #121734; color: #fff; padding: 0 18px; }
-    .tp-btn--primary:hover { background: #1e2958; }
-    .tp-btn--success { background: #16a34a; color: #fff; padding: 0 20px; }
-    .tp-btn--success:hover { background: #15803d; }
+    .tp-btn--primary { background: linear-gradient(90deg, #0b1736 0%, #152a62 55%, #1e3a8a 100%); color: #fff; padding: 0 20px; }
+    .tp-btn--primary:hover { filter: brightness(1.08); }
+    .tp-btn--success { background: #10b981; color: #fff; padding: 0 22px; }
+    .tp-btn--success:hover { background: #059669; }
 
     /* Right Palette */
     .tp-palette {
-      width: 296px; min-width: 296px; background: #fff; border-left: 1px solid #e2e8f0;
-      padding: 18px 16px; flex-direction: column; overflow-y: auto; flex-shrink: 0;
+      width: 300px; min-width: 300px; background: #fff; border-left: 1px solid #e2e8f0;
+      padding: 20px 18px; flex-direction: column; overflow-y: auto; flex-shrink: 0;
     }
     .tp-pal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .tp-pal-title { font-size: 13.5px; font-weight: 700; color: #0f172a; margin: 0; }
-    .tp-pal-prog { font-size: 12px; font-weight: 700; color: #121734; background: #eef2ff; padding: 2px 8px; border-radius: 999px; }
-    .tp-prog-track { height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-bottom: 14px; }
-    .tp-prog-fill { height: 100%; background: #16a34a; border-radius: 999px; transition: width 0.2s ease; }
+    .tp-pal-title { font-family: var(--font-display); font-size: 14px; font-weight: 700; color: #0b1736; margin: 0; }
+    .tp-pal-prog { font-size: 11.5px; font-weight: 700; color: #0b1736; background: #eef3fa; padding: 3px 10px; border-radius: 9999px; }
+    .tp-prog-track { height: 7px; border-radius: 9999px; background: #e2e8f0; overflow: hidden; margin-bottom: 14px; }
+    .tp-prog-fill { height: 100%; background: #10b981; border-radius: 9999px; transition: width 0.2s ease; }
 
-    .tp-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-bottom: 16px; padding: 10px; border-radius: 9px; background: #f8fafc; border: 1px solid #e2e8f0; }
+    .tp-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px; margin-bottom: 16px; padding: 12px; border-radius: 14px; background: #f8fafc; border: 1px solid #e2e8f0; }
     .tp-legend-item { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #475569; }
     .tp-legend-item--full { grid-column: 1 / -1; }
     .tp-legend-label { flex: 1; white-space: nowrap; }
     .tp-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
-    .tp-dot--answered { background: #16a34a; }
-    .tp-dot--not-answered { background: #dc2626; }
-    .tp-dot--marked { background: #d97706; }
-    .tp-dot--ans-marked { background: #6d28d9; }
+    .tp-dot--answered { background: #10b981; }
+    .tp-dot--not-answered { background: #ef4444; }
+    .tp-dot--marked { background: #f59e0b; }
+    .tp-dot--ans-marked { background: #7c3aed; }
     .tp-dot--not-visited { background: #cbd5e1; }
 
-    .tp-pal-sec { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 10px; }
+    .tp-pal-sec { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #64748b; margin-bottom: 10px; }
     .tp-pal-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
     .tp-pal-btn {
-      height: 38px; border-radius: 8px; font-size: 13px; font-weight: 700;
+      height: 38px; border-radius: 10px; font-size: 13px; font-weight: 700;
       border: 1.5px solid #e2e8f0; background: #f8fafc; color: #334155;
       cursor: pointer; transition: transform 0.08s ease;
     }
     .tp-pal-btn:hover { transform: translateY(-1px); }
-    .tp-pal--answered { background: #16a34a; border-color: #15803d; color: #fff; }
-    .tp-pal--not-answered { background: #dc2626; border-color: #b91c1c; color: #fff; }
-    .tp-pal--marked { background: #f59e0b; border-color: #d97706; color: #111827; }
-    .tp-pal--ans-marked { background: #6d28d9; border-color: #5b21b6; color: #fff; }
-    .tp-pal--active { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #121734; }
+    .tp-pal--answered { background: #10b981; border-color: #059669; color: #fff; }
+    .tp-pal--not-answered { background: #ef4444; border-color: #dc2626; color: #fff; }
+    .tp-pal--marked { background: #f59e0b; border-color: #d97706; color: #0b1736; }
+    .tp-pal--ans-marked { background: #7c3aed; border-color: #6d28d9; color: #fff; }
+    .tp-pal--active { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0b1736; }
 
     /* Mobile Drawer */
     .tp-drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 1050; display: flex; justify-content: flex-end; }
@@ -960,6 +994,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   isExamMode = false;
   isLoading = true;
   loadError = '';
+  private readonly changeDetector = inject(ChangeDetectorRef);
   progressSaveError = '';
   actionFeedback: { type: 'success' | 'error'; text: string } | null = null;
   private actionFeedbackTimer: any = null;
@@ -1021,8 +1056,6 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   pauseReason = '';
   lockViolationMessage = '';
   leaveAttempts = 0;
-  lockCountdownSeconds = 0;
-  private lockCountdownHandle: any = null;
   private heartbeatHandle: any = null;
   private lockStartedAtMs = Date.now();
   private submitPromptPending = false;
@@ -1067,14 +1100,14 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   onFullscreenChange(): void {
     if (!this.isExamMode || this.isSafeExamBrowser || this.isLoading || this.isCompleted || this.isSubmitting) return;
     const inFs = this.isInFullscreen();
+    const previouslyLocked = this.needsFullscreenLock;
     this.needsFullscreenLock = !inFs;
     if (inFs) {
-      this.stopLockCountdown();
       this.lockStartedAtMs = Date.now();
       this.lockKeyboardEscape();
     } else {
       this.unlockKeyboard();
-      this.triggerLockViolation('Fullscreen mode was exited during the exam.');
+      if (!previouslyLocked) this.triggerLockViolation('Fullscreen mode was exited during the exam.', true);
     }
   }
 
@@ -1262,6 +1295,9 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
           attempt: this.attempt, serverOffsetMs: this.serverOffsetMs,
         }, this.ownerScope);
       }
+      if (this.attempt?.shuffleVersion === 1) {
+        applyExamOrder(this.categories, stored.questions || [], 'v1:' + this.attempt.attemptId);
+      }
       this.totalDurationSeconds = Math.max(0, Math.ceil((this.attempt!.deadline - this.attempt!.startedAt) / 1000));
     } else {
       const testJson = stored.testJson || stored;
@@ -1280,6 +1316,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     this.remainingSeconds = this.totalDurationSeconds;
     this.extractSubjects();
     await this.restoreProgressIfAny();
+    if (this.loadError || this.destroyed) return;
     if (this.attempt) this.startedAtMs = this.attempt.startedAt;
     this.markCurrentVisited();
     this.syncNumericalInput();
@@ -1292,15 +1329,17 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       this.engageExamLock();
     }
     this.startTimer();
+    if (this.attempt) this.saveProgressNow();
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    clearTimeout(this.draftTimer);
     if (this.timerHandle) {
       clearInterval(this.timerHandle);
       this.timerHandle = null;
     }
     this.stopHeartbeat();
-    this.stopLockCountdown();
     if (this.actionFeedbackTimer) clearTimeout(this.actionFeedbackTimer);
     if (!this.isCompleted) {
       this.saveProgressNow();
@@ -1337,7 +1376,8 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       } else if (el.webkitRequestFullscreen) {
         await el.webkitRequestFullscreen();
       }
-      this.needsFullscreenLock = false;
+      this.needsFullscreenLock = !this.isInFullscreen();
+      if (this.needsFullscreenLock) return;
       this.lockStartedAtMs = Date.now();
       await this.lockKeyboardEscape();
     } catch {
@@ -1375,54 +1415,24 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     } catch { }
   }
 
-  private stopLockCountdown(): void {
-    if (this.lockCountdownHandle) {
-      clearInterval(this.lockCountdownHandle);
-      this.lockCountdownHandle = null;
-    }
-    this.lockCountdownSeconds = 0;
-  }
-
-  private startLockCountdown(): void {
-    this.stopLockCountdown();
-    this.lockCountdownSeconds = 10;
-    this.lockCountdownHandle = setInterval(() => {
-      if (this.isCompleted || this.isSubmitting) {
-        this.stopLockCountdown();
-        return;
-      }
-      this.lockCountdownSeconds--;
-      if (this.lockCountdownSeconds <= 0) {
-        this.stopLockCountdown();
-        this.autoSubmitDueToLock();
-      }
-    }, 1000);
-  }
-
-  private async autoSubmitDueToLock(): Promise<void> {
-    if (this.isCompleted || this.isSubmitting) return;
-    this.stopLockCountdown();
-    this.showSubmitModal = false;
-    await this.executeSubmit();
-  }
-
-  private triggerLockViolation(reason: string): void {
+  private triggerLockViolation(reason: string, exitedFullscreen = false): void {
     if (
       this.isLoading ||
       this.isCompleted ||
       this.isSubmitting ||
       this.isPaused ||
       this.submitPromptPending ||
-      this.needsFullscreenLock ||
-      (this.showSubmitModal && !!this.lockViolationMessage)
+      (this.needsFullscreenLock && !exitedFullscreen) ||
+      !!this.lockViolationMessage
     ) return;
     if (Date.now() - this.lockStartedAtMs < this.startupGraceMs) return;
 
     this.submitPromptPending = true;
     setTimeout(() => {
       this.submitPromptPending = false;
-      if (this.isLoading || this.isCompleted || this.isSubmitting || this.isPaused) return;
-      if (this.showSubmitModal && !!this.lockViolationMessage) return;
+      if (this.destroyed || this.isLoading || this.isCompleted || this.isSubmitting || this.isPaused) return;
+      if (this.lockViolationMessage) return;
+      if (reason.startsWith('You moved focus') && document.hasFocus() && !document.hidden && this.isInFullscreen()) return;
       this.leaveAttempts++;
       if (this.leaveAttempts >= 2) {
         void this.pauseExamForMalpractice(
@@ -1430,16 +1440,15 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         );
         return;
       }
+      this.showSubmitModal = false;
       this.lockViolationMessage = reason;
-      this.submitConfirmText = '';
-      this.submitError = '';
-      this.showSubmitModal = true;
       this.saveProgressNow();
       void this.sendHeartbeatNow();
     }, 350);
   }
 
   private async pauseExamForMalpractice(reason: string): Promise<void> {
+    this.recordTimeForCurrent();
     this.isPaused = true;
     this.pauseReason = reason;
     this.pausePendingSync = true;
@@ -1515,10 +1524,12 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         totalQuestions: this.allQuestions.length,
         startedAt: this.startedAtMs,
       });
-      if (this.isCompleted) return;
+      if (this.isCompleted || this.destroyed) return;
       if (res?.timing) this.applyServerClock(res.timing);
       const remoteStatus = res?.data?.status;
+      this.leaveAttempts = Math.max(this.leaveAttempts, Number(res?.data?.malpracticeCount) || 0);
       if (remoteStatus === 'paused' && !this.isPaused) {
+        this.recordTimeForCurrent();
         this.isPaused = true;
         this.pausePendingSync = false;
         this.pauseReason = res?.data?.pauseReason || 'Paused by invigilator from Academic Portal.';
@@ -1545,8 +1556,13 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     finally { this.heartbeatInFlight = false; }
   }
 
+  closeSubmitModal(): void {
+    if (this.isSubmitting) return;
+    this.showSubmitModal = false;
+    this.submitError = '';
+  }
+
   async returnToExam(): Promise<void> {
-    this.stopLockCountdown();
     this.showSubmitModal = false;
     this.lockViolationMessage = '';
     if (this.isExamMode && !this.isInFullscreen()) {
@@ -1560,31 +1576,140 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       : `test_progress_${this.testKey.replace(/^test_/, '')}`;
   }
 
+  draftWarning = '';
+  private draftVersion = 0;
+  private confirmedDraft = '';
+  private latestDraft = '';
+  private draftBusy = false;
+  private draftTimer?: ReturnType<typeof setTimeout>;
+  private draftConflict = false;
+  private destroyed = false;
+
+  get saveStatus(): string {
+    if (!this.network.isOnline) return this.progressSaveError ? 'Offline · Save failed' : 'Offline · Saving locally';
+    if (!this.attempt) return 'Online';
+    if (this.draftConflict) return 'Check answers';
+    if (this.draftWarning) return 'Backup pending';
+    return this.latestDraft && this.latestDraft === this.confirmedDraft && !this.draftBusy
+      ? 'Answers backed up' : 'Backing up…';
+  }
+
+  @HostListener('window:online')
+  onReconnect(): void {
+    if (this.isLoading || this.isCompleted || this.isSubmitting || !this.attempt) return;
+    void this.sendHeartbeatNow();
+    void this.flushDraft();
+  }
+
+  private serializeDraft(states: Record<string, SavedQuestionState>): string {
+    // Exclude continuously changing timers. Preserve explicit clears and review flags.
+    return JSON.stringify(Object.values(states).map(({ timeSpentSeconds, questionNumber, ...item }) => item));
+  }
+
+  private async flushDraft(): Promise<void> {
+    if (this.destroyed || this.isCompleted || this.isSubmitting || !this.attempt || this.clockExpired || this.draftBusy ||
+        this.draftConflict || !this.latestDraft || this.latestDraft === this.confirmedDraft) return;
+    if (!this.network.isOnline) {
+      this.draftWarning = 'Offline. Keep this browser open until your answers sync.';
+      return;
+    }
+    const snapshot = this.latestDraft;
+    this.draftBusy = true;
+    try {
+      const receipt = await this.api.examDraft(this.testKey.slice(5), this.attempt.attemptId,
+        { version: this.draftVersion, snapshot });
+      if (receipt.version !== this.draftVersion + 1) throw new Error('Invalid checkpoint receipt');
+      this.draftVersion = receipt.version;
+      this.confirmedDraft = snapshot;
+      this.draftWarning = '';
+      if (!this.destroyed && !this.isSubmitting) this.saveProgressNow();
+    } catch (err: any) {
+      if (err?.error?.code === 'DRAFT_CONFLICT') {
+        // A lost acknowledgement can also cause a conflict. Verify before retrying.
+        try {
+          const current = await this.api.examDraft(this.testKey.slice(5), this.attempt.attemptId);
+          if (current.snapshot === snapshot || current.snapshot === this.confirmedDraft) {
+            this.draftVersion = current.version;
+            this.confirmedDraft = current.snapshot || '';
+            this.draftWarning = '';
+            if (!this.destroyed) this.saveProgressNow();
+            return;
+          }
+          this.draftConflict = true;
+        } catch { /* retry on next periodic save */ }
+      }
+      this.draftWarning = this.draftConflict
+        ? 'Different answers exist on another device. Keep this tab open and contact the invigilator before submitting.'
+        : 'Server backup pending. Keep this browser open and stay on this device.';
+    } finally {
+      this.draftBusy = false;
+    }
+  }
+
   private async restoreProgressIfAny(): Promise<void> {
     const backup = await this.storage.read<ExamProgressBackup>(this.progressKey, this.ownerScope);
-    if (!backup) return;
-
-    this.startedAtMs = backup.startedAtMs || Date.now();
-    this.remainingSeconds =
-      backup.remainingSeconds != null ? backup.remainingSeconds : this.totalDurationSeconds;
-    this.selectedSubjectFilter = backup.selectedSubjectFilter || 'All';
-    this.currentCategoryIndex = backup.currentCategoryIndex || 0;
-    this.currentQuestionIndex = backup.currentQuestionIndex || 0;
-    this.leaveAttempts = backup.leaveAttempts || 0;
-    this.isPaused = !!backup.isPaused;
-    this.pauseReason = backup.pauseReason || '';
-    this.pausePendingSync = !!backup.pausePendingSync;
-    this.pausedAtMs = Number(backup.pausedAtMs) || 0;
-
-    if (!this.attempt && backup.lastSavedAtMs && backup.remainingSeconds != null && !this.isPaused) {
-      const elapsedSec = Math.max(0, Math.floor((Date.now() - backup.lastSavedAtMs) / 1000));
-      this.remainingSeconds = Math.max(0, backup.remainingSeconds - elapsedSec);
+    let states = backup?.questionsById;
+    if (this.attempt) {
+      if (this.attempt.shuffleVersion && backup && !states) {
+        this.loadError = 'This older backup needs review before reordering. Contact the invigilator.';
+        return;
+      }
+      this.draftVersion = backup?.draftVersion || 0;
+      if (this.network.isOnline) {
+        try {
+          const remote = await this.api.examDraft(this.testKey.slice(5), this.attempt.attemptId);
+          if (remote.timing) this.applyServerClock(remote.timing);
+          this.confirmedDraft = remote.snapshot || '';
+          if (remote.snapshot && (!states || remote.version > this.draftVersion)) {
+            if (backup?.dirtyDraft && states && this.serializeDraft(states) !== remote.snapshot) {
+              this.draftConflict = true;
+              this.draftWarning = 'Local and server answers differ. Keep this tab open and contact the invigilator.';
+            } else {
+              const rows: SavedQuestionState[] = JSON.parse(remote.snapshot);
+              const restored = Object.fromEntries(rows.map(row => [row.questionId, row]));
+              if (rows.length !== this.allQuestions.length ||
+                  this.allQuestions.some(q => !Object.hasOwn(restored, q.questionId))) {
+                this.loadError = 'Your saved paper has changed. Please contact the invigilator.';
+                return;
+              }
+              states = restored;
+            }
+          }
+          if (!this.draftConflict) this.draftVersion = remote.version;
+        } catch (err: any) {
+          if (!backup || [401,403,404,409].includes(err?.status)) throw err;
+          this.draftWarning = 'Server backup unavailable. Keep this browser open.';
+        }
+      } else if (!backup) {
+        this.loadError = 'Reconnect to recover your saved answers before opening this paper.';
+        return;
+      }
     }
+    if (!backup && !states) return;
 
+    if (backup) {
+      this.startedAtMs = backup.startedAtMs || Date.now();
+      this.remainingSeconds =
+        backup.remainingSeconds != null ? backup.remainingSeconds : this.totalDurationSeconds;
+      this.selectedSubjectFilter = backup.selectedSubjectFilter || 'All';
+      const category = this.categories[backup.currentCategoryIndex];
+      this.currentCategoryIndex = category ? backup.currentCategoryIndex : 0;
+      this.currentQuestionIndex = category?.questions[backup.currentQuestionIndex] ? backup.currentQuestionIndex : 0;
+      this.leaveAttempts = backup.leaveAttempts || 0;
+      this.isPaused = !!backup.isPaused;
+      this.pauseReason = backup.pauseReason || '';
+      this.pausePendingSync = !!backup.pausePendingSync;
+      this.pausedAtMs = Number(backup.pausedAtMs) || 0;
+
+      if (!this.attempt && backup.lastSavedAtMs && backup.remainingSeconds != null && !this.isPaused) {
+        const elapsedSec = Math.max(0, Math.floor((Date.now() - backup.lastSavedAtMs) / 1000));
+        this.remainingSeconds = Math.max(0, backup.remainingSeconds - elapsedSec);
+      }
+    }
     for (const q of this.allQuestions) {
-      const saved =
-        (q.questionId && backup.questionsById?.[q.questionId]) ||
-        backup.questionsState?.[q.number];
+      const saved = states && (this.isExamMode || q.questionId)
+        ? states[q.questionId] : backup?.questionsState?.[q.number];
+      if (saved?.questionId && saved.questionId !== q.questionId) continue;
       if (!saved) continue;
       q.status = saved.status || 'notVisited';
       q.selectedAnswer = saved.selectedAnswer ?? null;
@@ -1599,7 +1724,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   private saveProgressNow(): void {
-    if (this.isCompleted || !this.categories.length) return;
+    if (this.isCompleted || this.isSubmitting || this.isLoading || this.loadError || !this.categories.length) return;
     const questionsState: Record<number, SavedQuestionState> = {};
     const questionsById: Record<string, SavedQuestionState> = {};
     for (const q of this.allQuestions) {
@@ -1618,7 +1743,21 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       if (q.questionId) questionsById[q.questionId] = entry;
     }
 
+    if (this.attempt) {
+      this.latestDraft = this.serializeDraft(questionsById);
+      if (!this.draftConflict && !this.draftBusy && this.latestDraft === this.confirmedDraft) {
+        this.draftWarning = '';
+      }
+      if (!this.draftTimer && !this.draftConflict && this.latestDraft !== this.confirmedDraft && !this.destroyed) {
+        this.draftTimer = setTimeout(() => {
+          this.draftTimer = undefined;
+          void this.flushDraft();
+        }, 1200);
+      }
+    }
     const backup: ExamProgressBackup = {
+      draftVersion: this.draftVersion,
+      dirtyDraft: this.latestDraft !== this.confirmedDraft,
       testKey: this.testKey,
       isExamMode: this.isExamMode,
       startedAtMs: this.startedAtMs,
@@ -1744,7 +1883,9 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     const measured = this.serverClock
       ? this.serverClock.now + (performance.now() - this.serverClock.measuredAt)
       : 0;
-    const now = Math.max(measured, Date.now() + this.serverOffsetMs);
+    // An operating-system clock correction must not instantly submit a connected exam.
+    const now = this.serverClock && this.network.isOnline
+      ? measured : Math.max(measured, Date.now() + this.serverOffsetMs);
     this.remainingSeconds = Math.max(0, Math.ceil((this.attempt.deadline - now) / 1000));
     if (this.remainingSeconds > 0) return false;
     this.clockExpired = true;
@@ -1756,6 +1897,10 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   private recordTimeForCurrent(): void {
+    if (this.isPaused) {
+      this.questionStartMs = Date.now();
+      return;
+    }
     const q = this.currentQuestion;
     if (!q) return;
     const elapsed = Math.floor((Date.now() - this.questionStartMs) / 1000);
@@ -1779,7 +1924,8 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   private get inputLocked(): boolean {
-    return this.clockExpired || (this.isExamMode && this.isPaused);
+    return this.clockExpired || this.isSubmitting || this.isCompleted ||
+      (this.isExamMode && (this.isPaused || this.needsFullscreenLock || !!this.lockViolationMessage));
   }
 
   optionKey(q: Question, idx: number): string {
@@ -1787,6 +1933,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   optionDisplayLabel(q: Question, idx: number): string {
+    if (q.visualLabels) return String.fromCharCode(65 + idx);
     const key = q.optionKeys?.[idx] || String.fromCharCode(65 + idx);
     return key.length <= 2 ? key : String.fromCharCode(65 + idx);
   }
@@ -1796,7 +1943,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   selectSingleOption(q: Question, label: string): void {
-    if (this.inputLocked) return;
+    if (this.inputLocked || q !== this.currentQuestion) return;
     q.selectedAnswer = label;
     q.status = q.status === 'markedForReview' || q.status === 'answeredAndMarked'
       ? 'answeredAndMarked'
@@ -1809,7 +1956,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
   }
 
   toggleMultiOption(q: Question, label: string): void {
-    if (this.inputLocked) return;
+    if (this.inputLocked || q !== this.currentQuestion) return;
     q.selectedAnswers = q.selectedAnswers ? [...q.selectedAnswers] : [];
     const idx = q.selectedAnswers.indexOf(label);
     if (idx >= 0) q.selectedAnswers.splice(idx, 1);
@@ -1951,10 +2098,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     if (idx >= 0) {
       this.currentCategoryIndex = idx;
       this.currentQuestionIndex = 0;
-      this.markCurrentVisited();
-      this.syncNumericalInput();
-      this.questionStartMs = Date.now();
-      this.saveProgressNow();
+      this.finishNavigation();
     }
   }
 
@@ -1964,10 +2108,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     const idx = this.currentCategory?.questions.findIndex((x) => x.number === q.number) ?? -1;
     if (idx >= 0) {
       this.currentQuestionIndex = idx;
-      this.markCurrentVisited();
-      this.syncNumericalInput();
-      this.questionStartMs = Date.now();
-      this.saveProgressNow();
+      this.finishNavigation();
     }
   }
 
@@ -1989,7 +2130,17 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
     return pos >= list.length - 1 && this.currentQuestionIndex >= cat.questions.length - 1;
   }
 
+  private finishNavigation(): void {
+    // Update stem and options together before a rapid second click can reach the old view.
+    this.markCurrentVisited();
+    this.syncNumericalInput();
+    this.questionStartMs = Date.now();
+    this.saveProgressNow();
+    this.changeDetector.detectChanges();
+  }
+
   previousQuestion(): void {
+    if (this.inputLocked) return;
     this.recordTimeForCurrent();
     if (this.currentQuestionIndex > 0) {
       this.currentQuestionIndex--;
@@ -2002,10 +2153,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         this.currentQuestionIndex = prevCat.questions.length - 1;
       }
     }
-    this.markCurrentVisited();
-    this.syncNumericalInput();
-    this.questionStartMs = Date.now();
-    this.saveProgressNow();
+    this.finishNavigation();
   }
 
   private goNext(): void {
@@ -2023,10 +2171,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
         this.currentQuestionIndex = 0;
       }
     }
-    this.markCurrentVisited();
-    this.syncNumericalInput();
-    this.questionStartMs = Date.now();
-    this.saveProgressNow();
+    this.finishNavigation();
   }
 
   clearResponse(): void {
@@ -2301,6 +2446,7 @@ export class TestPlayerComponent implements OnInit, OnDestroy {
       this.submitError = '';
       try {
         if (!this.ownerScope || !this.attempt) throw new Error('Missing exam attempt');
+        await this.saveChain;
         await this.sync.queueExam(this.buildExamPayload(this.attempt.attemptId), this.examTitle, this.ownerScope);
         this.isCompleted = true;
         this.stopHeartbeat();

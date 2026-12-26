@@ -2,7 +2,6 @@ import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { StorageService } from '../../core/services/storage.service';
@@ -20,9 +19,13 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
 @Component({
   selector: 'app-exams',
   standalone: true,
-  imports: [CommonModule, FormsModule, AppShellComponent],
+  imports: [CommonModule, FormsModule],
   template: `
-    <app-shell title="Mock Exams">
+      <div class="page-head mb-4">
+        <h2 class="page-title">Mock Exams</h2>
+        <p class="page-sub">Attempt live examinations, resume active sessions, or review published results.</p>
+      </div>
+
       <!-- Offline / Cached list banner -->
       <div *ngIf="isShowingCachedList" class="notice-banner notice-banner--amber mb-3">
         <i class="fa-solid fa-wifi-slash"></i>
@@ -78,7 +81,7 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
             [class.active]="activeTab === 'attempted'"
             (click)="activeTab = 'attempted'"
           >
-            Attempted <span class="tab-count tabular-nums">{{ attemptedCount }}</span>
+            Awaiting Result <span class="tab-count tabular-nums">{{ attemptedCount }}</span>
           </button>
           <button
             type="button"
@@ -355,9 +358,30 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
           </form>
         </div>
       </div>
-    </app-shell>
   `,
   styles: [`
+    .page-head {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .page-title {
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #0b1736;
+      margin: 0;
+      line-height: 1.2;
+    }
+
+    .page-sub {
+      font-size: 13px;
+      color: #64748b;
+      margin: 0;
+    }
+
     /* ── Banners ──────────────────────────────────────────────────────────── */
     .notice-banner {
       display: flex;
@@ -393,11 +417,11 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      background-color: #121734;
+      background: linear-gradient(90deg, #0b1736 0%, #152a62 55%, #1e3a8a 100%);
       color: #ffffff;
-      border-radius: 12px;
-      padding: 18px 22px;
-      border: 1px solid #232c58;
+      border-radius: 18px;
+      padding: 20px 24px;
+      box-shadow: 0 16px 36px -16px rgba(11, 23, 54, 0.42);
     }
 
     .resume-kicker {
@@ -407,20 +431,21 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       font-size: 10.5px;
       font-weight: 700;
       letter-spacing: 0.14em;
-      color: #f5c400;
+      color: #e5b94e;
       margin-bottom: 4px;
     }
 
     .pulse-dot {
-      width: 7px;
-      height: 7px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background-color: #f5c400;
+      background-color: #34d399;
       display: inline-block;
     }
 
     .resume-title {
-      font-size: 16px;
+      font-family: var(--font-display);
+      font-size: 18px;
       font-weight: 700;
       color: #ffffff;
     }
@@ -430,28 +455,30 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       flex-wrap: wrap;
       gap: 10px;
       font-size: 12.5px;
-      color: #b8c2e0;
-      margin-top: 3px;
+      color: #cbd5e1;
+      margin-top: 4px;
     }
 
     .resume-cta {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      background-color: #f5c400;
-      color: #121734;
+      background-color: #e5b94e;
+      color: #0b1736;
       border: 0;
-      border-radius: 8px;
-      padding: 10px 18px;
-      font-size: 13.5px;
+      border-radius: 9999px;
+      height: 40px;
+      padding: 0 20px;
+      font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
       transition: background-color 0.15s ease;
     }
 
     .resume-cta:hover {
-      background-color: #eab308;
+      background-color: #d8aa3e;
     }
 
     /* ── Toolbar ──────────────────────────────────────────────────────────── */
@@ -461,15 +488,22 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 10px 32px -14px rgba(11, 23, 54, 0.08);
+      border-radius: 18px;
+      padding: 12px 14px;
     }
 
     .tabs-bar {
       display: inline-flex;
       flex-wrap: wrap;
-      background-color: #e9edf3;
-      padding: 3px;
-      border-radius: 9px;
-      gap: 2px;
+      background-color: #eef3fa;
+      padding: 4px;
+      border-radius: 14px;
+      gap: 3px;
     }
 
     .tab-btn {
@@ -479,42 +513,43 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       border: 0;
       background: transparent;
       color: #475569;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
-      padding: 6px 13px;
-      border-radius: 7px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 10px;
       cursor: pointer;
       transition: background-color 0.15s ease, color 0.15s ease;
     }
 
     .tab-btn:hover {
-      color: #0f172a;
+      color: #0b1736;
     }
 
     .tab-btn.active {
-      background-color: #ffffff;
-      color: #121734;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      background-color: #0b1736;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(11, 23, 54, 0.18);
     }
 
     .tab-count {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
-      padding: 1px 6px;
-      border-radius: 999px;
-      background-color: #dde3ec;
+      padding: 1px 7px;
+      border-radius: 9999px;
+      background-color: #ffffff;
       color: #475569;
     }
 
     .tab-btn.active .tab-count {
-      background-color: #121734;
-      color: #ffffff;
+      background-color: rgba(255, 255, 255, 0.15);
+      color: #e5b94e;
     }
 
     .toolbar-actions {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
     }
 
@@ -523,21 +558,21 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       display: flex;
       align-items: center;
       background-color: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 9999px;
       height: 36px;
-      padding: 0 10px;
+      padding: 0 14px;
       min-width: 220px;
     }
 
     .search-wrap:focus-within {
-      border-color: #121734;
-      box-shadow: 0 0 0 2px rgba(18, 23, 52, 0.09);
+      border-color: rgba(59, 130, 246, 0.4);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
     }
 
     .search-icon {
       color: #94a3b8;
-      font-size: 12.5px;
+      font-size: 12px;
       margin-right: 8px;
     }
 
@@ -545,8 +580,8 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       border: 0;
       outline: none;
       background: transparent;
-      font-size: 13px;
-      color: #0f172a;
+      font-size: 12.5px;
+      color: #0b1736;
       width: 100%;
     }
 
@@ -564,20 +599,20 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       align-items: center;
       gap: 7px;
       height: 36px;
-      padding: 0 14px;
-      border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      background-color: #ffffff;
-      color: #1e293b;
-      font-size: 13px;
+      padding: 0 15px;
+      border-radius: 9999px;
+      border: 1px solid rgba(226, 232, 240, 0.95);
+      background-color: rgba(255, 255, 255, 0.95);
+      color: #0b1736;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       transition: border-color 0.15s ease, background-color 0.15s ease;
     }
 
     .refresh-btn:hover:not(:disabled) {
-      border-color: #94a3b8;
-      background-color: #f8fafc;
+      border-color: #cbd5e1;
+      background-color: #ffffff;
     }
 
     .refresh-btn:disabled {
@@ -597,16 +632,19 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       position: relative;
       display: flex;
       flex-direction: column;
-      background-color: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.98);
+      border-radius: 20px;
+      box-shadow: 0 10px 32px -14px rgba(11, 23, 54, 0.09);
       overflow: hidden;
       transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
     }
 
     .ex-card:hover {
-      border-color: #cbd5e1;
-      box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.14);
+      border-color: #dbe4f0;
+      box-shadow: 0 18px 40px -16px rgba(11, 23, 54, 0.16);
       transform: translateY(-2px);
     }
 
@@ -818,7 +856,7 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       flex: 1;
       min-width: 0;
       height: 38px;
-      border-radius: 8px;
+      border-radius: 9999px;
       border: 1px solid transparent;
       font-size: 12.5px;
       font-weight: 600;
@@ -827,9 +865,9 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       justify-content: center;
       gap: 6px;
       cursor: pointer;
-      padding: 0 12px;
+      padding: 0 14px;
       white-space: nowrap;
-      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      transition: filter 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
 
     .act-btn:disabled {
@@ -838,20 +876,21 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
     }
 
     .act-btn--primary {
-      background-color: #121734;
-      border-color: #121734;
+      background: linear-gradient(90deg, #0b1736 0%, #152a62 55%, #1e3a8a 100%);
+      border-color: transparent;
       color: #ffffff;
+      box-shadow: 0 8px 20px -8px rgba(11, 23, 54, 0.38);
     }
 
     .act-btn--primary:hover:not(:disabled) {
-      background-color: #1f2752;
-      border-color: #1f2752;
+      filter: brightness(1.08);
     }
 
     .act-btn--emerald {
       background-color: #059669;
       border-color: #059669;
       color: #ffffff;
+      box-shadow: 0 8px 20px -8px rgba(5, 150, 105, 0.38);
     }
 
     .act-btn--emerald:hover:not(:disabled) {
@@ -860,15 +899,14 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
     }
 
     .act-btn--secondary {
-      background-color: #ffffff;
-      border-color: #cbd5e1;
-      color: #334155;
+      background-color: rgba(255, 255, 255, 0.94);
+      border-color: #e2e8f0;
+      color: #0b1736;
     }
 
     .act-btn--secondary:hover:not(:disabled) {
-      background-color: #f8fafc;
-      border-color: #94a3b8;
-      color: #0f172a;
+      background-color: #ffffff;
+      border-color: #cbd5e1;
     }
 
     /* ── Empty & Skeleton States ──────────────────────────────────────────── */
@@ -942,7 +980,9 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
     .pw-backdrop {
       position: fixed;
       inset: 0;
-      background-color: rgba(15, 23, 42, 0.58);
+      background-color: rgba(11, 23, 54, 0.52);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -953,11 +993,13 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
     .pw-modal {
       width: 100%;
       max-width: 440px;
-      background-color: #ffffff;
-      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.97);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border-radius: 24px;
       overflow: hidden;
-      border: 1px solid #e2e8f0;
-      box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28);
+      border: 1px solid #ffffff;
+      box-shadow: 0 28px 80px -20px rgba(11, 23, 54, 0.28);
     }
 
     .pw-head {
@@ -1038,15 +1080,17 @@ type ExamFilterTab = 'all' | 'open' | 'attempted' | 'published';
       display: flex;
       align-items: center;
       height: 46px;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 0 12px;
-      background-color: #ffffff;
+      border: 1.5px solid transparent;
+      border-radius: 9999px;
+      padding: 0 16px;
+      background-color: #eef3fa;
+      transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
     .pw-input-wrap:focus-within {
-      border-color: #121734;
-      box-shadow: 0 0 0 3px rgba(18, 23, 52, 0.1);
+      background-color: #ffffff;
+      border-color: rgba(59, 130, 246, 0.35);
+      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
     }
 
     .pw-input-wrap--error {
@@ -1162,7 +1206,7 @@ export class ExamsComponent implements OnInit {
   }
 
   get attemptedCount(): number {
-    return this.exams.filter((e) => !!e.isAttempted).length;
+    return this.exams.filter((e) => !!e.isAttempted && !e.isResultVisible).length;
   }
 
   get publishedCount(): number {
@@ -1173,7 +1217,7 @@ export class ExamsComponent implements OnInit {
     const q = this.searchQuery.trim().toLowerCase();
     const list = this.exams.filter((e) => {
       if (this.activeTab === 'open' && !(e.canAttempt && !e.isAttempted)) return false;
-      if (this.activeTab === 'attempted' && !e.isAttempted) return false;
+      if (this.activeTab === 'attempted' && !(e.isAttempted && !e.isResultVisible)) return false;
       if (this.activeTab === 'published' && !e.isResultVisible) return false;
       if (!q) return true;
       return (

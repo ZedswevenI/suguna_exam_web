@@ -13,158 +13,125 @@ import { environment } from '../../../environments/environment';
   imports: [CommonModule, FormsModule],
   template: `
     <div class="auth-shell">
-      <!-- Left Editorial / Illustrated Panel -->
-      <aside class="auth-brand-panel">
-        <div class="brand-content">
-          <!-- Brand Logo -->
-          <header class="brand-logos">
+      <div class="auth-card">
+        <!-- Left Sign-In Desk -->
+        <main class="auth-form-panel">
+          <div class="desk-top">
+            <span class="portal-pill">
+              <i class="fa-solid fa-graduation-cap portal-pill-icon" aria-hidden="true"></i>
+              <span>Student Portal</span>
+            </span>
+          </div>
+
+          <div class="form-desk">
+            <div class="desk-heading">
+              <h1>Built for focus.<br />Ready for exam day.</h1>
+              <p>Sign in to your examination desk using your student enrolment number.</p>
+            </div>
+
+            <form (ngSubmit)="onLogin()" novalidate>
+              <div class="field-group">
+                <label for="enrolmentNo" class="field-label">Enrolment Number</label>
+                <div class="field-wrap" [class.field-wrap--error]="!!errorMessage">
+                  <i class="fa-regular fa-id-card field-icon" aria-hidden="true"></i>
+                  <input
+                    id="enrolmentNo"
+                    type="text"
+                    class="field-input"
+                    [(ngModel)]="enrolmentNo"
+                    (ngModelChange)="onInputChange()"
+                    name="enrolmentNo"
+                    placeholder="e.g. 9020642600001"
+                    autocomplete="username"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    autofocus
+                    [disabled]="isLoading"
+                  />
+                  <button
+                    *ngIf="enrolmentNo && !isLoading"
+                    type="button"
+                    class="field-clear"
+                    (click)="clearInput()"
+                    aria-label="Clear enrolment number"
+                  >
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div *ngIf="errorMessage" class="error-banner" role="alert">
+                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                <span>{{ errorMessage }}</span>
+              </div>
+
+              <button type="submit" class="submit-btn" [disabled]="isLoading">
+                <span *ngIf="isLoading" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                <span>{{ isLoading ? 'Signing in…' : 'Continue to Portal' }}</span>
+                <i *ngIf="!isLoading" class="fa-solid fa-arrow-right submit-arrow" aria-hidden="true"></i>
+              </button>
+            </form>
+
+            <div class="lab-notes">
+              <div class="lab-notes-title">Before you begin</div>
+              <ul class="lab-notes-list">
+                <li>
+                  <i class="fa-solid fa-check" aria-hidden="true"></i>
+                  <span>Keep this browser window open in fullscreen during live exams.</span>
+                </li>
+                <li>
+                  <i class="fa-solid fa-check" aria-hidden="true"></i>
+                  <span>Saved responses stay intact even if connectivity drops.</span>
+                </li>
+                <li>
+                  <i class="fa-solid fa-check" aria-hidden="true"></i>
+                  <span>Need help signing in? Contact your center exam coordinator.</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <footer class="desk-footer">
+            <span>Z7i Institute · Online Examination Desk</span>
+            <span class="version-tag">v{{ appVersion }}</span>
+          </footer>
+        </main>
+
+        <!-- Right Visual Showcase Panel -->
+        <aside class="auth-hero-panel">
+          <img
+            src="assets/exam-hero-illustration.jpg"
+            alt="Focused student taking an online exam at a study desk"
+            class="hero-bg-img"
+          />
+          <div class="hero-scrim" aria-hidden="true"></div>
+
+          <!-- Top-left Frosted Brand Pill -->
+          <div class="hero-brand-pill">
             <img
               src="assets/z7i_logo.png"
               alt="Z7i Institute: JEE, NEET, Foundation"
-              class="logo-img logo-img--z7i"
-            />
-          </header>
-
-          <!-- Centered Editorial Headline -->
-          <div class="brand-copy">
-            <div class="eyebrow">
-              ONLINE EXAMINATION PORTAL
-            </div>
-            <h1 class="brand-headline">
-              Built for focus.<br />
-              Ready for exam day.
-            </h1>
-          </div>
-
-          <!-- Bespoke Editorial Illustration -->
-          <div class="brand-illustration-wrap">
-            <img
-              src="assets/exam-hero-illustration.jpg"
-              alt="Focused student taking an online exam at a study desk"
-              class="brand-illustration"
+              class="hero-logo"
             />
           </div>
 
-          <!-- Specs Bar -->
-          <div class="brand-bottom">
-            <footer class="brand-specs">
-              <div class="spec-item">
-                <span class="spec-label">Auto-save</span>
-                <span class="spec-value">Progress saved locally every 5s</span>
-              </div>
-              <div class="spec-item">
-                <span class="spec-label">Exam Mode</span>
-                <span class="spec-value">Fullscreen distraction-free player</span>
-              </div>
-              <div class="spec-item">
-                <span class="spec-label">Analytics</span>
-                <span class="spec-value">Section scores &amp; worked solutions</span>
-              </div>
-            </footer>
-          </div>
-        </div>
-      </aside>
-
-      <!-- Right Sign-In Desk -->
-      <main class="auth-form-panel">
-        <!-- Mobile Compact Brand Header -->
-        <div class="mobile-brand-bar">
-          <div class="mobile-logos">
-            <img
-              src="assets/z7i_logo.png"
-              alt="Z7i Institute"
-              class="mobile-logo-z7i"
-            />
-          </div>
-        </div>
-
-        <div class="form-desk">
-          <!-- Top Utility Row (Desktop) -->
-          <div class="desk-meta">
-            <span class="desk-kicker">STUDENT ACCESS</span>
-          </div>
-
-          <div class="desk-heading">
-            <h2>Sign in to your portal</h2>
-            <p>
-              Enter the enrolment number issued on your student ID card.
-            </p>
-          </div>
-
-          <form (ngSubmit)="onLogin()" novalidate>
-            <div class="field-group">
-              <label for="enrolmentNo" class="field-label">
-                Enrolment Number
-              </label>
-              <div class="field-wrap" [class.field-wrap--error]="!!errorMessage">
-                <i class="fa-regular fa-id-card field-icon" aria-hidden="true"></i>
-                <input
-                  id="enrolmentNo"
-                  type="text"
-                  class="field-input"
-                  [(ngModel)]="enrolmentNo"
-                  (ngModelChange)="onInputChange()"
-                  name="enrolmentNo"
-                  placeholder="e.g. 9020642600001"
-                  autocomplete="username"
-                  autocapitalize="characters"
-                  spellcheck="false"
-                  autofocus
-                  [disabled]="isLoading"
-                />
-                <button
-                  *ngIf="enrolmentNo && !isLoading"
-                  type="button"
-                  class="field-clear"
-                  (click)="clearInput()"
-                  aria-label="Clear enrolment number"
-                >
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </div>
+          <!-- Bottom Frosted Spec Strip -->
+          <div class="hero-specs-card">
+            <div class="spec-item">
+              <span class="spec-label">Auto-save</span>
+              <span class="spec-value">Saved locally every 5s</span>
             </div>
-
-            <div *ngIf="errorMessage" class="error-banner" role="alert">
-              <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-              <span>{{ errorMessage }}</span>
+            <div class="spec-item">
+              <span class="spec-label">Exam Mode</span>
+              <span class="spec-value">Distraction-free fullscreen</span>
             </div>
-
-            <button
-              type="submit"
-              class="submit-btn"
-              [disabled]="isLoading"
-            >
-              <span *ngIf="isLoading" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
-              <span>{{ isLoading ? 'Signing in…' : 'Continue to Portal' }}</span>
-              <i *ngIf="!isLoading" class="fa-solid fa-arrow-right submit-arrow" aria-hidden="true"></i>
-            </button>
-          </form>
-
-          <!-- Practical Exam-Hall Notes -->
-          <div class="lab-notes">
-            <div class="lab-notes-title">Before you begin</div>
-            <ul class="lab-notes-list">
-              <li>
-                <i class="fa-solid fa-check" aria-hidden="true"></i>
-                <span>Keep this browser window open in fullscreen during live exams.</span>
-              </li>
-              <li>
-                <i class="fa-solid fa-check" aria-hidden="true"></i>
-                <span>Do not refresh mid-test. Saved responses stay intact if connectivity drops.</span>
-              </li>
-              <li>
-                <i class="fa-solid fa-check" aria-hidden="true"></i>
-                <span>Having trouble signing in? Contact your center exam coordinator.</span>
-              </li>
-            </ul>
+            <div class="spec-item">
+              <span class="spec-label">Analytics</span>
+              <span class="spec-value">Scores &amp; worked solutions</span>
+            </div>
           </div>
-        </div>
-
-        <footer class="desk-footer">
-          <span>Z7i Institute</span>
-          <span class="version-tag">v{{ appVersion }}</span>
-        </footer>
-      </main>
+        </aside>
+      </div>
     </div>
   `,
   styles: [`
@@ -174,232 +141,132 @@ import { environment } from '../../../environments/environment';
     }
 
     .auth-shell {
-      display: grid;
-      grid-template-columns: 1.18fr 1fr;
-      height: 100vh;
-      max-height: 100vh;
-      overflow: hidden;
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background-color: #f3f6fb;
+      background-image:
+        radial-gradient(at 15% 15%, rgba(59, 130, 246, 0.1) 0px, transparent 50%),
+        radial-gradient(at 85% 85%, rgba(200, 155, 60, 0.09) 0px, transparent 50%);
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 980px;
       background-color: #ffffff;
-    }
-
-    /* ── Left Illustrated Panel ───────────────────────────────────────────── */
-    .auth-brand-panel {
-      position: relative;
-      background-color: #121734;
-      color: #f8fafc;
-      height: 100vh;
-      overflow: hidden;
-      display: flex;
-      padding: clamp(20px, 3vh, 32px) clamp(28px, 3.5vw, 48px) clamp(18px, 2.8vh, 28px);
-      border-right: 1px solid #1d244b;
-    }
-
-    .brand-content {
-      position: relative;
-      z-index: 1;
-      display: flex;
-      flex-direction: column;
-      width: 100%;
-      height: 100%;
-      min-height: 0;
-      max-width: 620px;
-      margin: 0 auto;
-    }
-
-    .brand-logos {
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-      margin-bottom: clamp(4px, 1vh, 12px);
-    }
-
-    .logo-img--z7i {
-      height: clamp(36px, 5.5vh, 48px);
-      width: auto;
-      display: block;
-    }
-
-    .brand-illustration-wrap {
-      position: relative;
-      flex: 1 1 0;
-      min-height: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      padding: 2px 0;
-    }
-
-    .brand-illustration {
-      height: 100%;
-      width: auto;
-      max-width: 100%;
-      max-height: 100%;
-      object-fit: contain;
-      object-position: center;
-      display: block;
-      -webkit-mask-image: radial-gradient(ellipse 74% 80% at 50% 52%, #000 58%, transparent 100%);
-      mask-image: radial-gradient(ellipse 74% 80% at 50% 52%, #000 58%, transparent 100%);
-    }
-
-    .brand-bottom {
-      flex-shrink: 0;
-      position: relative;
-      z-index: 2;
-      padding-top: clamp(6px, 1.2vh, 14px);
-    }
-
-    .brand-copy {
-      flex-shrink: 0;
-      margin: clamp(8px, 1.5vh, 16px) 0 0;
-      text-align: center;
-    }
-
-    .eyebrow {
-      display: inline-block;
-      font-size: 10.5px;
-      font-weight: 700;
-      letter-spacing: 0.16em;
-      color: #f5c400;
-      margin-bottom: 8px;
-    }
-
-    .brand-headline {
-      font-size: clamp(1.55rem, 3.2vh + 0.6vw, 2.35rem);
-      line-height: 1.1;
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      color: #ffffff;
-      margin: 0;
-    }
-
-    .brand-specs {
+      border-radius: 32px;
+      box-shadow: 0 24px 80px -20px rgba(11, 23, 54, 0.14);
+      padding: 14px;
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-      padding-top: clamp(10px, 1.6vh, 16px);
-      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      align-items: stretch;
     }
 
-    .spec-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      gap: 3px;
-    }
-
-    .spec-label {
-      font-size: 10.5px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #f5c400;
-    }
-
-    .spec-value {
-      font-size: 12px;
-      line-height: 1.4;
-      color: #d7dcf0;
-    }
-
-    /* ── Right Sign-In Desk ───────────────────────────────────────────────── */
+    /* ── Left Sign-In Desk ───────────────────────────────────────────────── */
     .auth-form-panel {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      height: 100vh;
-      overflow: hidden;
-      background-color: #f8f9fb;
-      padding: clamp(20px, 3vh, 32px) clamp(28px, 3.5vw, 48px) clamp(16px, 2.4vh, 24px);
+      padding: 24px 32px 20px;
     }
 
-    .mobile-brand-bar {
-      display: none;
+    .desk-top {
+      display: flex;
+      align-items: center;
+    }
+
+    .portal-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 9999px;
+      background-color: #0b1736;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 4px 12px -4px rgba(11, 23, 54, 0.25);
+    }
+
+    .portal-pill-icon {
+      color: #e5b94e;
+      font-size: 12px;
     }
 
     .form-desk {
       width: 100%;
-      max-width: 390px;
-      margin: auto;
-      padding: 8px 0;
-    }
-
-    .desk-meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: clamp(14px, 2.5vh, 24px);
-    }
-
-    .desk-kicker {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      color: #64748b;
+      max-width: 360px;
+      margin: 28px auto;
     }
 
     .desk-heading {
-      margin-bottom: clamp(16px, 2.8vh, 24px);
+      margin-bottom: 24px;
     }
 
-    .desk-heading h2 {
+    .desk-heading h1 {
+      font-family: var(--font-display);
       font-size: 27px;
       font-weight: 700;
       letter-spacing: -0.025em;
-      color: #0f172a;
+      line-height: 1.18;
+      color: #0b1736;
       margin: 0 0 8px;
     }
 
     .desk-heading p {
-      font-size: 14px;
+      font-size: 13.5px;
       line-height: 1.55;
-      color: #475569;
+      color: #64748b;
       margin: 0;
     }
 
     .field-group {
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .field-label {
       display: block;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
-      color: #1e293b;
+      color: #334155;
       margin-bottom: 7px;
+      padding-left: 6px;
     }
 
     .field-wrap {
       display: flex;
       align-items: center;
-      background-color: #ffffff;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 0 12px;
-      height: 50px;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      background-color: #eef3fa;
+      border: 1.5px solid transparent;
+      border-radius: 9999px;
+      padding: 0 18px;
+      height: 48px;
+      transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
     .field-wrap:focus-within {
-      border-color: #1e1d72;
-      box-shadow: 0 0 0 3px rgba(30, 29, 114, 0.12);
+      background-color: #ffffff;
+      border-color: rgba(59, 130, 246, 0.35);
+      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
     }
 
     .field-wrap--error {
-      border-color: #dc2626;
+      background-color: #fef2f2;
+      border-color: #fca5a5;
     }
 
     .field-wrap--error:focus-within {
       border-color: #dc2626;
-      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+      box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.1);
     }
 
     .field-icon {
-      color: #64748b;
-      font-size: 16px;
+      color: #94a3b8;
+      font-size: 15px;
       margin-right: 10px;
       flex-shrink: 0;
     }
@@ -409,9 +276,9 @@ import { environment } from '../../../environments/environment';
       border: 0;
       outline: none;
       background: transparent;
-      font-size: 15.5px;
+      font-size: 14.5px;
       font-weight: 600;
-      color: #0f172a;
+      color: #0b1736;
       font-family: var(--font-mono);
       letter-spacing: 0.03em;
       width: 100%;
@@ -435,7 +302,7 @@ import { environment } from '../../../environments/environment';
     }
 
     .field-clear:hover {
-      color: #334155;
+      color: #0b1736;
     }
 
     .error-banner {
@@ -444,13 +311,13 @@ import { environment } from '../../../environments/environment';
       gap: 8px;
       background-color: #fef2f2;
       border: 1px solid #fecaca;
-      border-left: 3px solid #dc2626;
-      color: #991b1b;
-      border-radius: 6px;
-      padding: 10px 12px;
-      font-size: 13px;
+      color: #b91c1c;
+      border-radius: 16px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      font-weight: 500;
       line-height: 1.45;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     .error-banner i {
@@ -460,24 +327,24 @@ import { environment } from '../../../environments/environment';
 
     .submit-btn {
       width: 100%;
-      height: 50px;
+      height: 48px;
       border: 0;
-      border-radius: 8px;
-      background-color: #1e1d72;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #0b1736 0%, #152a62 55%, #1e3a8a 100%);
       color: #ffffff;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
-      letter-spacing: 0.01em;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 10px;
       cursor: pointer;
-      transition: background-color 0.15s ease, transform 0.1s ease;
+      box-shadow: 0 12px 28px -10px rgba(11, 23, 54, 0.45);
+      transition: filter 0.15s ease, transform 0.12s ease;
     }
 
     .submit-btn:hover:not(:disabled) {
-      background-color: #131252;
+      filter: brightness(1.08);
     }
 
     .submit-btn:active:not(:disabled) {
@@ -485,12 +352,12 @@ import { environment } from '../../../environments/environment';
     }
 
     .submit-btn:disabled {
-      opacity: 0.72;
+      opacity: 0.65;
       cursor: not-allowed;
     }
 
     .submit-arrow {
-      font-size: 13px;
+      font-size: 12.5px;
       transition: transform 0.15s ease;
     }
 
@@ -499,18 +366,18 @@ import { environment } from '../../../environments/environment';
     }
 
     .lab-notes {
-      margin-top: clamp(16px, 3vh, 28px);
-      padding-top: clamp(12px, 2vh, 18px);
-      border-top: 1px solid #e2e8f0;
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid #eef2f6;
     }
 
     .lab-notes-title {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
-      color: #64748b;
-      margin-bottom: 12px;
+      color: #94a3b8;
+      margin-bottom: 10px;
     }
 
     .lab-notes-list {
@@ -519,21 +386,21 @@ import { environment } from '../../../environments/environment';
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 7px;
     }
 
     .lab-notes-list li {
       display: flex;
       align-items: flex-start;
-      gap: 10px;
-      font-size: 12.5px;
+      gap: 9px;
+      font-size: 12px;
       line-height: 1.45;
-      color: #475569;
+      color: #64748b;
     }
 
     .lab-notes-list i {
-      color: #1e1d72;
-      font-size: 11px;
+      color: #152a62;
+      font-size: 10.5px;
       margin-top: 4px;
       flex-shrink: 0;
     }
@@ -542,64 +409,134 @@ import { environment } from '../../../environments/environment';
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 12px;
+      font-size: 11px;
       color: #94a3b8;
-      padding-top: 16px;
-      border-top: 1px solid #e2e8f0;
+      padding-top: 8px;
     }
 
     .version-tag {
       font-family: var(--font-mono);
-      font-size: 11.5px;
+      font-size: 11px;
       color: #64748b;
+    }
+
+    /* ── Right Visual Showcase Panel ─────────────────────────────────────── */
+    .auth-hero-panel {
+      position: relative;
+      border-radius: 24px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #0b1736 0%, #152a62 100%);
+      min-height: 540px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px;
+    }
+
+    .hero-bg-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(11, 23, 54, 0.12) 0%,
+        rgba(11, 23, 54, 0.2) 55%,
+        rgba(11, 23, 54, 0.82) 100%
+      );
+      pointer-events: none;
+    }
+
+    .hero-brand-pill {
+      position: relative;
+      z-index: 2;
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      padding: 7px 14px;
+      border-radius: 9999px;
+      background: rgba(11, 23, 54, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 24px -8px rgba(11, 23, 54, 0.45);
+    }
+
+    .hero-logo {
+      height: 26px;
+      width: auto;
+      display: block;
+    }
+
+    .hero-specs-card {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(11, 23, 54, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .spec-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .spec-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #e5b94e;
+    }
+
+    .spec-value {
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: #e2e8f0;
     }
 
     /* ── Responsive ───────────────────────────────────────────────────────── */
     @media (max-width: 991.98px) {
       .auth-shell {
-        grid-template-columns: 1fr;
-        height: auto;
-        max-height: none;
-        overflow: visible;
+        padding: 16px;
       }
 
-      .auth-brand-panel {
+      .auth-card {
+        grid-template-columns: 1fr;
+        max-width: 480px;
+        border-radius: 26px;
+      }
+
+      .auth-hero-panel {
+        order: -1;
+        min-height: 210px;
+        border-radius: 18px;
+      }
+
+      .hero-specs-card {
         display: none;
       }
 
       .auth-form-panel {
-        height: auto;
-        min-height: 100vh;
-        overflow: visible;
-        padding: 20px 20px 24px;
-      }
-
-      .mobile-brand-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding-bottom: 18px;
-        border-bottom: 1px solid #e2e8f0;
-      }
-
-      .mobile-logos {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-
-      .mobile-logo-z7i {
-        height: 32px;
-        width: auto;
-      }
-
-      .desk-meta {
-        display: none;
+        padding: 18px 18px 16px;
       }
 
       .form-desk {
-        padding: 28px 0;
+        margin: 18px auto;
       }
     }
   `],
@@ -618,7 +555,6 @@ export class LoginComponent implements OnInit {
   ngOnInit(): void {
     const reason = this.route.snapshot.queryParamMap.get('reason');
     if (reason === 'session_expired') {
-      this.session.currentUser = null;
       this.errorMessage = 'Sign in again to continue. Saved exams will still be available in this browser.';
       return;
     }
@@ -639,6 +575,7 @@ export class LoginComponent implements OnInit {
   }
 
   async onLogin(): Promise<void> {
+    if (this.isLoading) return;
     const regNo = this.enrolmentNo.trim();
     if (!regNo) {
       this.errorMessage = 'Please enter your enrolment or admission number to continue.';

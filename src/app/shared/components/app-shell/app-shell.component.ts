@@ -105,15 +105,18 @@ import { environment } from '../../../../environments/environment';
             >
               <i class="fa-solid fa-bars"></i>
             </button>
-            <div class="topbar-title-group">
+            <div class="topbar-breadcrumb">
+              <span class="crumb-brand d-none d-sm-inline">Z7i Institute</span>
+              <i class="fa-solid fa-chevron-right crumb-sep d-none d-sm-inline" aria-hidden="true"></i>
               <h1 class="topbar-title">{{ title }}</h1>
-              <span class="topbar-branch d-none d-sm-inline" *ngIf="user?.centerName">
-                {{ user?.centerName }}
-              </span>
             </div>
           </div>
 
           <div class="topbar-right">
+            <span class="branch-pill mono-code d-none d-md-inline-flex" *ngIf="user?.centerName">
+              {{ user?.centerName }}
+            </span>
+
             <button
               *ngIf="(sync.pendingCount$ | async) as pending"
               class="sync-btn"
@@ -150,28 +153,29 @@ import { environment } from '../../../../environments/environment';
     .shell-root {
       display: flex;
       min-height: 100vh;
-      background-color: #f4f6f9;
+      background-color: transparent;
     }
 
     /* ── Sidebar ──────────────────────────────────────────────────────────── */
     .sidebar {
-      width: 244px;
-      min-width: 244px;
-      background-color: #121734;
+      width: 256px;
+      min-width: 256px;
+      background-color: #0b1736;
       color: #f8fafc;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      border-right: 1px solid #1e254d;
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
       position: sticky;
       top: 0;
       height: 100vh;
       z-index: 1040;
+      transform: translateZ(0);
       transition: transform 0.2s ease;
     }
 
     .sidebar-top {
-      padding: 20px 16px 12px;
+      padding: 16px 14px 12px;
       display: flex;
       flex-direction: column;
     }
@@ -180,9 +184,9 @@ import { environment } from '../../../../environments/environment';
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 2px 4px 18px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      margin-bottom: 18px;
+      padding: 2px 6px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      margin-bottom: 16px;
     }
 
     .brand-link {
@@ -216,30 +220,28 @@ import { environment } from '../../../../environments/environment';
 
     /* Student card */
     .student-card {
-      background-color: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 22px;
+      padding: 4px 6px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      margin-bottom: 18px;
     }
 
     .student-row {
       display: flex;
       align-items: center;
-      gap: 11px;
+      gap: 12px;
     }
 
     .avatar-badge {
-      width: 38px;
-      height: 38px;
-      border-radius: 9px;
-      background-color: #f5c400;
-      color: #121734;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background-color: #e5b94e;
+      color: #0b1736;
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 800;
-      font-size: 16px;
+      font-size: 15px;
       flex-shrink: 0;
     }
 
@@ -307,35 +309,29 @@ import { environment } from '../../../../environments/environment';
       display: flex;
       align-items: center;
       gap: 11px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      color: #c5cde8;
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 12px;
+      color: #cbd5e1;
       text-decoration: none;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
-      transition: background-color 0.15s ease, color 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
     }
 
     .nav-indicator {
-      position: absolute;
-      left: 0;
-      top: 8px;
-      bottom: 8px;
-      width: 3px;
-      border-radius: 0 3px 3px 0;
-      background-color: transparent;
-      transition: background-color 0.15s ease;
+      display: none;
     }
 
     .nav-icon {
       font-size: 14px;
       width: 18px;
       text-align: center;
-      color: #8f9bc4;
+      color: #94a3b8;
     }
 
     .nav-item:hover {
-      background-color: rgba(255, 255, 255, 0.07);
+      background-color: rgba(255, 255, 255, 0.08);
       color: #ffffff;
     }
 
@@ -344,55 +340,53 @@ import { environment } from '../../../../environments/environment';
     }
 
     .nav-item.active {
-      background-color: rgba(255, 255, 255, 0.1);
-      color: #ffffff;
-    }
-
-    .nav-item.active .nav-indicator {
-      background-color: #f5c400;
+      background-color: #ffffff;
+      color: #0b1736;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
     }
 
     .nav-item.active .nav-icon {
-      color: #f5c400;
+      color: #c89b3c;
     }
 
     /* Footer */
     .sidebar-bottom {
-      padding: 14px 16px 16px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
     }
 
     .logout-btn {
       width: 100%;
+      height: 36px;
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid transparent;
       background-color: transparent;
-      color: #e2e8f0;
-      font-size: 13px;
+      color: #fecdd3;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
 
     .logout-btn:hover {
-      background-color: rgba(239, 68, 68, 0.14);
-      border-color: rgba(239, 68, 68, 0.45);
-      color: #fecaca;
+      background-color: rgba(244, 63, 94, 0.15);
+      border-color: rgba(251, 113, 133, 0.25);
+      color: #ffffff;
     }
 
     .version-meta {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 11px;
-      color: #7c88b2;
+      font-size: 10.5px;
+      color: #94a3b8;
       margin-top: 10px;
-      padding: 0 2px;
+      padding: 0 6px;
     }
 
     /* ── Main Content ─────────────────────────────────────────────────────── */
@@ -404,16 +398,19 @@ import { environment } from '../../../../environments/environment';
     }
 
     .topbar {
-      height: 60px;
-      background-color: #ffffff;
-      border-bottom: 1px solid #e2e8f0;
-      padding: 0 28px;
+      height: 64px;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(226, 232, 240, 0.75);
+      padding: 0 32px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       position: sticky;
       top: 0;
       z-index: 1020;
+      transform: translateZ(0);
     }
 
     .topbar-left {
@@ -427,36 +424,51 @@ import { environment } from '../../../../environments/environment';
       display: none;
       border: 1px solid #cbd5e1;
       background: #ffffff;
-      color: #0f172a;
+      color: #0b1736;
       width: 34px;
       height: 34px;
-      border-radius: 7px;
+      border-radius: 10px;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
 
-    .topbar-title-group {
+    .topbar-breadcrumb {
       display: flex;
-      align-items: baseline;
-      gap: 12px;
+      align-items: center;
+      gap: 8px;
       min-width: 0;
     }
 
+    .crumb-brand {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #64748b;
+      white-space: nowrap;
+    }
+
+    .crumb-sep {
+      font-size: 10px;
+      color: #94a3b8;
+    }
+
     .topbar-title {
-      font-size: 17px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: #0f172a;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #0b1736;
       margin: 0;
       white-space: nowrap;
     }
 
-    .topbar-branch {
-      font-size: 12.5px;
-      color: #64748b;
-      padding-left: 12px;
-      border-left: 1px solid #e2e8f0;
+    .branch-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: #0b1736;
+      background-color: #eef3fa;
+      padding: 5px 11px;
+      border-radius: 9999px;
+      max-width: 220px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;

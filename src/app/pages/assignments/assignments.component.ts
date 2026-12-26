@@ -2,7 +2,6 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AppShellComponent } from '../../shared/components/app-shell/app-shell.component';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { StorageService } from '../../core/services/storage.service';
@@ -12,9 +11,8 @@ import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-m
 @Component({
   selector: 'app-assignments',
   standalone: true,
-  imports: [CommonModule, FormsModule, AppShellComponent],
+  imports: [CommonModule, FormsModule],
   template: `
-    <app-shell title="Assignments">
       <!-- Context Card -->
       <div class="card border-0 shadow-sm rounded-3 mb-4">
         <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -67,7 +65,6 @@ import { sanitizeApiMessage, toUserErrorMessage } from '../../core/utils/error-m
           </div>
         </div>
       </div>
-    </app-shell>
   `,
   styles: [`
     .subject-card {

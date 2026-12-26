@@ -14,12 +14,9 @@ export const authGuard: CanActivateFn = (_route, state) => {
     : router.createUrlTree(['/login']);
 };
 
-export const guestGuard: CanActivateFn = (route) => {
+export const guestGuard: CanActivateFn = () => {
   const session = inject(SessionService);
   const router = inject(Router);
-  if (route.queryParamMap.get('reason') === 'session_expired') {
-    return true;
-  }
   if (session.isLoggedIn) {
     return router.createUrlTree(['/exams']);
   }

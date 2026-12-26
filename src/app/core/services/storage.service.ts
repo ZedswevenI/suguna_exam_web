@@ -42,13 +42,17 @@ export class StorageService {
 
   saveUser(data: StudentLoginResponse): void {
     sessionStorage.setItem('web_exam_user', JSON.stringify(data));
-    localStorage.removeItem('user');
+    try {
+      localStorage.removeItem('user');
+    } catch {
+      // Legacy cleanup must not invalidate a successfully saved tab session.
+    }
   }
 
   getUser(): StudentLoginResponse | null {
-    const raw = sessionStorage.getItem('web_exam_user');
-    if (!raw) return null;
     try {
+      const raw = sessionStorage.getItem('web_exam_user');
+      if (!raw) return null;
       return JSON.parse(raw) as StudentLoginResponse;
     } catch {
       return null;
